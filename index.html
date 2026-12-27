@@ -795,9 +795,10 @@
     }
     .toolbar-actions {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
-      flex-shrink: 0;
+      max-width: 100%;
     }
     .mini-pill {
       min-height: 36px;
@@ -1502,6 +1503,7 @@
             <button class="mini-pill" onclick="jumpToNotesFromMcq()">Notes</button>
             <button id="btn-timer" class="mini-pill tabular-nums" onclick="toggleTimer()">⏱ 00:00</button>
             <button class="mini-pill mobile-filter-btn" onclick="openFilterSheet()">Filter</button>
+            <button class="mini-pill mobile-filter-btn" style="color:var(--error);background:var(--error-soft)" onclick="toggleInlineReset(true)">Reset</button>
             <button id="btn-layout-desk" class="mini-pill hidden" onclick="toggleMcqLayout()">List</button>
           </div>
         </div>
