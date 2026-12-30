@@ -1,7 +1,7 @@
 {
   "name": "BioPrep — IIT JAM 2027 BT Study Hub",
   "short_name": "JAM BT Hub",
-  "description": "Mobile-first IIT JAM 2027 Biotechnology prep hub: 270 syllabus-strict MCQs and 5 concise visual chapters.",
+  "description": "Mobile-first IIT JAM 2027 Biotechnology prep hub: 330 syllabus-strict MCQs and 6 priority-tagged visual chapters.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F6F4EF",
