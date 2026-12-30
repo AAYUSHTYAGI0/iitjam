@@ -1495,7 +1495,9 @@
     .sync-pill:hover { background: var(--content); }
     .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--placeholder); flex-shrink: 0; }
     .sync-dot.ok { background: var(--success); }
-    .sync-dot.busy { background: var(--warning); }
+    .sync-dot.busy { background: var(--warning); animation: syncPulse 1s ease-in-out infinite; }
+    @keyframes syncPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+    .autosync-tag { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:0.68rem; font-weight:800; background:var(--success-soft); color:var(--success); vertical-align:middle; }
     .sync-dot.err { background: var(--error); }
     .sync-dot.off { background: var(--warning); }
     .cloud-banner {
@@ -2484,7 +2486,8 @@ const defaultState = () => ({
   orderMap: {},
   notesPriority: 'all',
   resetAt: {},
-  chapterUpdatedAt: {}
+  chapterUpdatedAt: {},
+  chapterPos: {}
 });
 
 let state = loadState();
@@ -2504,10 +2507,14 @@ function loadState() {
 }
 
 const BACKUP_KEY = 'jam_bt_2027_prep_hub_v1_backup';
+const DIRTY_KEY = 'jam_bt_2027_prep_hub_v1_dirty';
 
 function saveState(opts) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
   if (opts && opts.localOnly) return;
+  if (window.__bioCloud && typeof window.__bioCloud.isSignedIn === 'function' && window.__bioCloud.isSignedIn()) {
+    try { localStorage.setItem(DIRTY_KEY, '1'); } catch (_) {}
+  }
   if (window.__bioCloud && typeof window.__bioCloud.schedulePush === 'function') {
     window.__bioCloud.schedulePush(!!(opts && opts.immediate));
   }
@@ -2691,7 +2698,7 @@ function computeStats(chId) {
 /* Navigation */
 function navigate(viewName) {
   state.view = viewName;
-  saveState();
+  saveState({ localOnly: true });
   ['home', 'mcq', 'notes', 'strategy'].forEach(v => {
     const el = document.getElementById('view-' + v);
     if (el) el.classList.toggle('hidden', v !== viewName);
@@ -2825,8 +2832,12 @@ function renderTrendChart() {
 /* Chapter switching */
 function openChapterMcq(chId) {
   state.mcqChapter = chId;
-  state.currentIdx = 0;
+  state.chapterPos = state.chapterPos || {};
+  const savedPos = Number.isInteger(state.chapterPos[chId]) ? state.chapterPos[chId] : 0;
+  const maxPos = Math.max(0, (BANK[chId] ? BANK[chId].length : 1) - 1);
+  state.currentIdx = Math.min(Math.max(0, savedPos), maxPos);
   state.lastAction = { type: 'mcq', chId };
+  saveState();
   toggleInlineReset(false);
   navigate('mcq');
 }
@@ -2834,6 +2845,7 @@ function openChapterMcq(chId) {
 function openChapterNotes(chId) {
   state.notesChapter = chId;
   state.lastAction = { type: 'notes', chId };
+  saveState();
   const toc = document.getElementById('notes-toc');
   if (toc) toc.open = false;
   navigate('notes');
@@ -3088,8 +3100,12 @@ function selectOption(chId, origIdx, choiceIdx) {
   state.answers[chId][origIdx] = choiceIdx;
   state.chapterUpdatedAt = state.chapterUpdatedAt || {};
   state.chapterUpdatedAt[chId] = Date.now();
+  if (state.mcqLayout === 'quiz') {
+    state.chapterPos = state.chapterPos || {};
+    state.chapterPos[chId] = state.currentIdx;
+  }
   state.lastAction = { type: 'mcq', chId };
-  saveState();
+  saveState({ immediate: true });
   updateMcqMeta();
   renderChapterTabs('mcq-chapter-tabs', state.mcqChapter, 'openChapterMcq');
   if (state.mcqLayout === 'quiz') {
@@ -3108,7 +3124,7 @@ function toggleBookmark(chId, origIdx) {
   else { state.bookmarks[chId][origIdx] = true; added = true; }
   state.chapterUpdatedAt = state.chapterUpdatedAt || {};
   state.chapterUpdatedAt[chId] = Date.now();
-  saveState();
+  saveState({ immediate: true });
   updateMcqMeta();
   showToast(added ? 'Saved for quick revision ★' : 'Removed from saved');
   if (state.mcqLayout === 'quiz') { renderQuizCard(); renderPalettes(); }
@@ -3117,6 +3133,9 @@ function toggleBookmark(chId, origIdx) {
 
 function jumpToFiltered(pos) {
   state.currentIdx = pos;
+  state.chapterPos = state.chapterPos || {};
+  state.chapterPos[state.mcqChapter] = pos;
+  saveState();
   closePaletteSheet();
   renderQuizCard();
   renderPalettes();
@@ -3128,6 +3147,9 @@ function stepQuestion(delta) {
   const next = state.currentIdx + delta;
   if (next >= 0 && next < filteredIndices.length) {
     state.currentIdx = next;
+    state.chapterPos = state.chapterPos || {};
+    state.chapterPos[state.mcqChapter] = next;
+    saveState();
     renderQuizCard();
     renderPalettes();
     syncDock();
@@ -3143,6 +3165,8 @@ function shuffleChapter() {
   }
   state.orderMap[state.mcqChapter] = arr;
   state.currentIdx = 0;
+  state.chapterPos = state.chapterPos || {};
+  state.chapterPos[state.mcqChapter] = 0;
   saveState();
   applyMcqFilters(false);
   showToast('Questions shuffled');
@@ -3162,6 +3186,8 @@ function confirmResetChapter() {
   state.chapterUpdatedAt = state.chapterUpdatedAt || {};
   state.resetAt[state.mcqChapter] = now;
   state.chapterUpdatedAt[state.mcqChapter] = now;
+  state.chapterPos = state.chapterPos || {};
+  state.chapterPos[state.mcqChapter] = 0;
   state.currentIdx = 0;
   saveState({ immediate: true });
   toggleInlineReset(false);
@@ -3313,7 +3339,7 @@ function toggleRevisedChapter() {
   else { state.revised[state.notesChapter] = true; nowRev = true; }
   state.chapterUpdatedAt = state.chapterUpdatedAt || {};
   state.chapterUpdatedAt[state.notesChapter] = Date.now();
-  saveState();
+  saveState({ immediate: true });
   updateRevisedUI();
   renderChapterTabs('notes-chapter-tabs', state.notesChapter, 'openChapterNotes');
   showToast(nowRev ? 'Marked revised ✓' : 'Removed revised mark');
@@ -3415,7 +3441,10 @@ navigate(state.view || 'home');
   let unsubSnap = null;
   let pushTimer = null;
   let hasPendingLocalPush = false;
+  let isPushing = false;
+  let queuedPush = false;
   let initialMergeDone = false;
+  let isInitialSyncing = false;
   let existingMigratedAt = null;
   let lastSyncStatus = 'idle'; // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
   let lastSyncTime = null;
@@ -3517,6 +3546,19 @@ navigate(state.view || 'home');
     return out;
   }
 
+  function sanitizeChapterPos(m) {
+    const out = {};
+    if (!m || typeof m !== 'object') return out;
+    CH_IDS.forEach(ch => {
+      const v = m[ch];
+      const maxIdx = CH_LEN[ch] - 1;
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= maxIdx) {
+        out[ch] = Math.floor(v);
+      }
+    });
+    return out;
+  }
+
   function buildPayload(user, isFirstLocalMigration) {
     const payload = {
       uid: user.uid,
@@ -3526,6 +3568,7 @@ navigate(state.view || 'home');
       revised: sanitizeRevised(state.revised),
       resetAt: sanitizeEpochMap(state.resetAt),
       chapterUpdatedAt: sanitizeEpochMap(state.chapterUpdatedAt),
+      chapterPos: sanitizeChapterPos(state.chapterPos),
       updatedAt: serverTimestamp()
     };
     const dn = (user.displayName || '').trim().slice(0, 100);
@@ -3550,7 +3593,8 @@ navigate(state.view || 'home');
       bookmarks: {},
       revised: {},
       resetAt: {},
-      chapterUpdatedAt: {}
+      chapterUpdatedAt: {},
+      chapterPos: {}
     };
     let localHadMore = false;
     const cAnswers = decodeAnswers(cloud.answers);
@@ -3560,6 +3604,8 @@ navigate(state.view || 'home');
     const cUpd = sanitizeEpochMap(cloud.chapterUpdatedAt);
     const lReset = sanitizeEpochMap(local.resetAt);
     const lUpd = sanitizeEpochMap(local.chapterUpdatedAt);
+    const cPos = sanitizeChapterPos(cloud.chapterPos);
+    const lPos = sanitizeChapterPos(local.chapterPos);
 
     CH_IDS.forEach(ch => {
       const lr = lReset[ch] || 0;
@@ -3608,6 +3654,18 @@ navigate(state.view || 'home');
 
       if (Math.max(lr, cr) > 0) merged.resetAt[ch] = Math.max(lr, cr);
       if (Math.max(lu, cu) > 0) merged.chapterUpdatedAt[ch] = Math.max(lu, cu);
+      const hasLPos = Object.prototype.hasOwnProperty.call(lPos, ch);
+      const hasCPos = Object.prototype.hasOwnProperty.call(cPos, ch);
+      if (hasLPos && hasCPos) {
+        if (lu >= cu) {
+          merged.chapterPos[ch] = lPos[ch];
+          if (unionFlags && lPos[ch] !== cPos[ch]) localHadMore = true;
+        } else {
+          merged.chapterPos[ch] = cPos[ch];
+        }
+      }
+      else if (hasLPos) { merged.chapterPos[ch] = lPos[ch]; if (unionFlags) localHadMore = true; }
+      else if (hasCPos) merged.chapterPos[ch] = cPos[ch];
     });
 
     if (CH_IDS.includes(cloud.mcqChapter) && !localHadMore) merged.mcqChapter = cloud.mcqChapter;
@@ -3622,7 +3680,11 @@ navigate(state.view || 'home');
     state.revised = merged.revised;
     state.resetAt = merged.resetAt;
     state.chapterUpdatedAt = merged.chapterUpdatedAt;
+    state.chapterPos = merged.chapterPos || {};
     if (merged.mcqChapter && !state.lastAction) state.mcqChapter = merged.mcqChapter;
+    if (Number.isInteger(state.chapterPos[state.mcqChapter]) && state.view !== 'mcq') {
+      state.currentIdx = state.chapterPos[state.mcqChapter];
+    }
     saveState({ localOnly: true });
     refreshActiveView();
   }
@@ -3681,14 +3743,14 @@ navigate(state.view || 'home');
         const who = (currentUser.displayName || currentUser.email || 'Google Account').replace(/[<>&"]/g, '');
         const when = lastSyncTime ? lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now';
         const statusText = lastSyncStatus === 'syncing'
-          ? 'Uploading changes…'
+          ? 'Saving to cloud…'
           : lastSyncStatus === 'offline'
-            ? 'Offline — changes saved locally & queued'
+            ? 'Offline — queued & will auto-sync'
             : lastSyncStatus === 'error'
-              ? 'Sync paused — tap Sync Now to retry'
-              : `Synced at ${when}`;
+              ? 'Sync paused — will retry automatically'
+              : `All saved · ${when}`;
         box.innerHTML =
-          `<strong>${who}</strong><br/>` +
+          `<strong>${who}</strong><span class="autosync-tag">Auto-sync ON</span><br/>` +
           `Status: <strong>${statusText}</strong><br/>` +
           `Total progress: <strong>${sum.solved} solved</strong> · ${sum.saved} saved · ${sum.revised} revised.`;
       }
@@ -3707,26 +3769,53 @@ navigate(state.view || 'home');
     if (typeof updateCloudBanner === 'function') updateCloudBanner();
   }
 
-  async function pushToCloudNow() {
+  function isDirtyLocal() {
+    try { return localStorage.getItem(DIRTY_KEY) === '1'; } catch (_) { return false; }
+  }
+  function clearDirtyLocal() {
+    try { localStorage.removeItem(DIRTY_KEY); } catch (_) {}
+  }
+
+  async function pushToCloudNow(allowRecover) {
     if (!currentUser || !initialMergeDone) return;
+    clearTimeout(pushTimer);
     if (!navigator.onLine) {
+      hasPendingLocalPush = false;
       setStatus('offline', '');
       return;
     }
+    if (isPushing) {
+      queuedPush = true;
+      return;
+    }
+    isPushing = true;
+    queuedPush = false;
+    hasPendingLocalPush = true;
     const path = `userProgress/${currentUser.uid}`;
     const ref = doc(db, 'userProgress', currentUser.uid);
-    hasPendingLocalPush = true;
     setStatus('syncing', '');
     try {
       const payload = buildPayload(currentUser, false);
-      const mergeFields = Object.keys(payload).filter(k => k !== 'uid' && k !== 'migratedFromLocalAt');
+      delete payload.uid;
+      delete payload.migratedFromLocalAt;
+      const mergeFields = Object.keys(payload);
       await setDoc(ref, payload, { mergeFields });
-      hasPendingLocalPush = false;
-      setStatus('synced', '');
+      if (!queuedPush) {
+        hasPendingLocalPush = false;
+        clearDirtyLocal();
+        setStatus('synced', '');
+      }
     } catch (err) {
-      hasPendingLocalPush = false;
       const msg = err && err.message ? err.message : String(err);
       if (msg.includes('Missing or insufficient permissions')) {
+        if (allowRecover !== false) {
+          // Handle rare external document deletion gracefully by re-running initial sync once
+          initialMergeDone = false;
+          isPushing = false;
+          hasPendingLocalPush = false;
+          await initialSyncForUser(currentUser, true);
+          return;
+        }
         handleFirestoreError(err, OperationType.WRITE, path);
         setStatus('error', 'Cloud rules blocked write — progress stays safe on your phone.');
       } else if (msg.includes('offline') || !navigator.onLine) {
@@ -3735,6 +3824,14 @@ navigate(state.view || 'home');
         console.error('Cloud push failed:', err);
         setStatus('error', 'Could not reach cloud right now — your progress is still saved locally.');
       }
+      hasPendingLocalPush = false;
+    } finally {
+      isPushing = false;
+      if (queuedPush && currentUser && initialMergeDone) {
+        queuedPush = false;
+        if (navigator.onLine) pushToCloudNow(allowRecover);
+        else setStatus('offline', '');
+      }
     }
   }
 
@@ -3742,15 +3839,22 @@ navigate(state.view || 'home');
     if (!currentUser || !initialMergeDone) return;
     hasPendingLocalPush = true;
     clearTimeout(pushTimer);
+    if (!navigator.onLine) {
+      setStatus('offline', '');
+      return;
+    }
     if (immediate) {
       pushToCloudNow();
     } else {
-      setStatus(navigator.onLine ? 'syncing' : 'offline', '');
-      pushTimer = setTimeout(pushToCloudNow, 750);
+      setStatus('syncing', '');
+      pushTimer = setTimeout(() => pushToCloudNow(), 500);
     }
   }
 
-  async function initialSyncForUser(user) {
+  async function initialSyncForUser(user, silentRetry) {
+    if (isInitialSyncing) return;
+    isInitialSyncing = true;
+    let activeOp = OperationType.GET;
     const path = `userProgress/${user.uid}`;
     const ref = doc(db, 'userProgress', user.uid);
     setStatus('syncing', '');
@@ -3762,33 +3866,86 @@ navigate(state.view || 'home');
         // First time ever on cloud — upload ALL existing local data immediately!
         existingMigratedAt = null;
         const payload = buildPayload(user, localBefore.solved > 0 || localBefore.saved > 0 || localBefore.revised > 0);
-        await setDoc(ref, payload);
+        activeOp = OperationType.CREATE;
+        try {
+          await setDoc(ref, payload);
+        } catch (createErr) {
+          const cMsg = createErr && createErr.message ? createErr.message : String(createErr);
+          if (cMsg.includes('Missing or insufficient permissions') && !silentRetry) {
+            // Two-device simultaneous first-login race: re-read & merge cleanly once!
+            const raceSnap = await getDoc(ref);
+            if (raceSnap.exists()) {
+              const rd = raceSnap.data() || {};
+              existingMigratedAt = rd.migratedFromLocalAt || null;
+              const { merged } = mergeChapterProgress(state, rd, true);
+              applyMergedToState(merged);
+              const retryPayload = buildPayload(user, false);
+              delete retryPayload.uid;
+              delete retryPayload.migratedFromLocalAt;
+              await setDoc(ref, retryPayload, { mergeFields: Object.keys(retryPayload) });
+              initialMergeDone = true;
+              clearDirtyLocal();
+              setStatus('synced', '');
+              return;
+            }
+          }
+          throw createErr;
+        }
         if (payload.migratedFromLocalAt) {
           const postSnap = await getDoc(ref);
           if (postSnap.exists()) existingMigratedAt = (postSnap.data() || {}).migratedFromLocalAt || existingMigratedAt;
         }
         initialMergeDone = true;
+        clearDirtyLocal();
         setStatus('synced', '');
-        showToast(localBefore.solved > 0
-          ? `All ${localBefore.solved} solved questions backed up! ☁`
-          : 'Cloud sync turned on ✓');
+        if (!silentRetry) {
+          showToast(localBefore.solved > 0
+            ? `All ${localBefore.solved} solved questions backed up! ☁`
+            : 'Auto-sync turned on ✓');
+        }
       } else {
         const cloudData = snap.data() || {};
         existingMigratedAt = cloudData.migratedFromLocalAt || null;
+        const dirtyBeforeInit = isDirtyLocal();
         const { merged, localHadMore } = mergeChapterProgress(state, cloudData, true);
         applyMergedToState(merged);
-        if (localHadMore) {
+        if (localHadMore || dirtyBeforeInit) {
           const payload = buildPayload(user, !existingMigratedAt);
-          await setDoc(ref, payload);
-          if (!existingMigratedAt && payload.migratedFromLocalAt) {
-            const postSnap = await getDoc(ref);
-            if (postSnap.exists()) existingMigratedAt = (postSnap.data() || {}).migratedFromLocalAt || existingMigratedAt;
+          activeOp = OperationType.UPDATE;
+          if (existingMigratedAt) {
+            delete payload.uid;
+            delete payload.migratedFromLocalAt;
+            await setDoc(ref, payload, { mergeFields: Object.keys(payload) });
+          } else {
+            try {
+              await setDoc(ref, payload);
+            } catch (updErr) {
+              const uMsg = updErr && updErr.message ? updErr.message : String(updErr);
+              if (uMsg.includes('Missing or insufficient permissions') && !silentRetry) {
+                const reSnap = await getDoc(ref);
+                if (reSnap.exists()) {
+                  const reData = reSnap.data() || {};
+                  existingMigratedAt = reData.migratedFromLocalAt || null;
+                  const reMerged = mergeChapterProgress(state, reData, true);
+                  applyMergedToState(reMerged.merged);
+                  const safePayload = buildPayload(user, false);
+                  delete safePayload.uid;
+                  delete safePayload.migratedFromLocalAt;
+                  await setDoc(ref, safePayload, { mergeFields: Object.keys(safePayload) });
+                } else throw updErr;
+              } else throw updErr;
+            }
+            if (payload.migratedFromLocalAt && !existingMigratedAt) {
+              const postSnap = await getDoc(ref);
+              if (postSnap.exists()) existingMigratedAt = (postSnap.data() || {}).migratedFromLocalAt || existingMigratedAt;
+            }
           }
         }
         initialMergeDone = true;
+        clearDirtyLocal();
         const after = getLocalProgressSummary();
         setStatus('synced', '');
-        showToast(`Synced! ${after.solved} solved questions ready ☁`);
+        if (!silentRetry) showToast(`Auto-sync ON · ${after.solved} solved synced ☁`);
       }
 
       // Attach live listener inside authenticated scope
@@ -3799,7 +3956,7 @@ navigate(state.view || 'home');
           if (!s.exists()) return;
           const d = s.data() || {};
           if (d.migratedFromLocalAt) existingMigratedAt = d.migratedFromLocalAt;
-          if (s.metadata.hasPendingWrites || hasPendingLocalPush) return;
+          if (s.metadata.hasPendingWrites || hasPendingLocalPush || isDirtyLocal()) return;
           const { merged } = mergeChapterProgress(state, d, false);
           applyMergedToState(merged);
           setStatus('synced', '');
@@ -3815,7 +3972,7 @@ navigate(state.view || 'home');
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
       if (msg.includes('Missing or insufficient permissions')) {
-        handleFirestoreError(err, OperationType.GET, path);
+        handleFirestoreError(err, activeOp, path);
         setStatus('error', 'Cloud permission denied — your phone copy is safe.');
       } else if (msg.includes('offline') || !navigator.onLine) {
         setStatus('offline', '');
@@ -3823,6 +3980,8 @@ navigate(state.view || 'home');
         console.error('Initial sync error:', err);
         setStatus('error', 'Cloud unavailable right now — your phone progress is untouched.');
       }
+    } finally {
+      isInitialSyncing = false;
     }
   }
 
@@ -3861,8 +4020,12 @@ navigate(state.view || 'home');
     clearTimeout(pushTimer);
     if (unsubSnap) { unsubSnap(); unsubSnap = null; }
     initialMergeDone = false;
+    isInitialSyncing = false;
     existingMigratedAt = null;
     hasPendingLocalPush = false;
+    isPushing = false;
+    queuedPush = false;
+    clearDirtyLocal();
     try {
       await signOut(auth);
       showToast('Signed out — local copy kept safe');
@@ -3878,12 +4041,36 @@ navigate(state.view || 'home');
   window.addEventListener('offline', () => {
     if (currentUser) setStatus('offline', '');
   });
+  document.addEventListener('visibilitychange', () => {
+    if (!currentUser) return;
+    if (document.visibilityState === 'hidden') {
+      if (hasPendingLocalPush || pushTimer || isDirtyLocal()) {
+        clearTimeout(pushTimer);
+        if (initialMergeDone && navigator.onLine) pushToCloudNow();
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (initialMergeDone && (isDirtyLocal() || hasPendingLocalPush) && navigator.onLine) {
+        pushToCloudNow();
+      } else if (!initialMergeDone && navigator.onLine) {
+        initialSyncForUser(currentUser, true);
+      }
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (currentUser && initialMergeDone && (hasPendingLocalPush || pushTimer || isDirtyLocal()) && navigator.onLine) {
+      clearTimeout(pushTimer);
+      pushToCloudNow();
+    }
+  });
 
   onAuthStateChanged(auth, (user) => {
     if (unsubSnap) { unsubSnap(); unsubSnap = null; }
     currentUser = user || null;
     initialMergeDone = false;
+    isInitialSyncing = false;
     hasPendingLocalPush = false;
+    isPushing = false;
+    queuedPush = false;
     existingMigratedAt = null;
     clearTimeout(pushTimer);
     if (!user) {
