@@ -87,25 +87,11 @@
   };
 
   window.drillSubtopic = function(chId, subtopic) {
-    openChapterMcq(chId);
-    setTimeout(() => {
-      const d = document.getElementById('d-filter-search');
-      const m = document.getElementById('m-filter-search');
-      if (d) d.value = subtopic;
-      if (m) m.value = subtopic;
-      applyMcqFilters(false);
-    }, 30);
+    openChapterMcq(chId, { search: subtopic });
   };
 
   window.drillWrongChapter = function(chId) {
-    openChapterMcq(chId);
-    setTimeout(() => {
-      const d = document.getElementById('d-filter-status');
-      const m = document.getElementById('m-filter-status');
-      if (d) d.value = 'wrong';
-      if (m) m.value = 'wrong';
-      applyMcqFilters(false);
-    }, 30);
+    openChapterMcq(chId, { status: 'wrong' });
   };
 
   window.renderAnalyticsView = function() {
@@ -187,16 +173,22 @@
       .sort((a, b) => (a.cor / a.att) - (b.cor / b.att) || b.wrong - a.wrong)
       .slice(0, 6);
 
+    const loggedSum = Object.values(log).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const chartSub = loggedSum < totAtt
+      ? 'MCQs solved each day (daily log starts from today)'
+      : 'MCQs solved each day on this device';
+
     const weakHtml = weakList.length
       ? weakList.map(w => {
           const pct = Math.round((w.cor / w.att) * 100);
+          const safeSub = w.sub.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           return `
             <div class="weak-row">
-              <div>
+              <div style="min-width:0;flex:1">
                 <div class="weak-name">${w.sub} <span style="font-weight:500;color:var(--muted-foreground)">· ${w.chShort}</span></div>
                 <div class="weak-meta tabular-nums">${w.wrong} wrong out of ${w.att} attempted (${pct}% accuracy)</div>
               </div>
-              <button class="btn-soft" style="min-height:34px;padding:0 11px;color:var(--error);background:var(--error-soft)" onclick="drillSubtopic('${w.chId}', '${w.sub.replace(/'/g, "\\'")}')">Drill →</button>
+              <button class="btn-soft js-drill-sub" style="min-height:34px;padding:0 11px;color:var(--error);background:var(--error-soft)" data-ch="${w.chId}" data-sub="${safeSub}">Drill →</button>
             </div>`;
         }).join('')
       : `<div class="an-sub" style="margin:0">${totAtt ? 'Awesome — no weak subtopics yet! Keep solving more chapters.' : 'Solve a few MCQs first and your weakest subtopics will appear here automatically.'}</div>`;
@@ -205,7 +197,7 @@
       <div class="an-hero-grid">
         <div class="an-card">
           <div class="eyebrow">Exam Readiness</div>
-          <div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:4px 0 8px">
             <span class="score-big tabular-nums">${readiness}%</span>
             <span style="font-size:0.82rem;color:var(--muted-foreground)">${totAtt}/${totQ} solved · ${totRev}/${CHAPTERS.length} revised</span>
           </div>
@@ -226,7 +218,7 @@
               </svg>
               <div class="tabular-nums" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.9rem">${todaySolved}/${goal}</div>
             </div>
-            <div>
+            <div style="min-width:0">
               <div style="font-size:1.1rem;font-weight:800">🔥 ${streak}-day streak</div>
               <div style="font-size:0.78rem;color:var(--muted-foreground)">${todaySolved >= goal ? 'Daily goal hit! Amazing!' : `${goal - todaySolved} more today to hit goal`}</div>
             </div>
@@ -240,7 +232,7 @@
       <div class="info-grid" style="margin-bottom:16px">
         <div class="an-card">
           <h3>Last 7 Days Activity</h3>
-          <p class="an-sub">MCQs solved each day on this device</p>
+          <p class="an-sub">${chartSub}</p>
           <svg viewBox="0 0 336 126" style="width:100%;height:auto;display:block" role="img" aria-label="Last 7 days MCQ activity">
             ${barsSvg}
           </svg>
@@ -257,6 +249,10 @@
         <p class="an-sub">Live breakdown synced directly with your solved MCQs &amp; revised notes</p>
         <div style="display:grid;gap:9px">${chRows}</div>
       </div>`;
+
+    host.querySelectorAll('.js-drill-sub').forEach(btn => {
+      btn.addEventListener('click', () => window.drillSubtopic(btn.dataset.ch, btn.dataset.sub));
+    });
   };
 
   /* Mistake Notebook & Saved Revision Deck */
@@ -337,14 +333,17 @@
       const optsHtml = opts.map((txt, oi) => {
         let cls = 'opt-btn';
         if (revealed) {
-          if (oi === correctIdx) cls += ' opt-correct';
-          else if (oi === activePick && activePick !== correctIdx) cls += ' opt-wrong';
+          if (oi === correctIdx) cls += ' is-correct';
+          else if (oi === activePick && activePick !== correctIdx) cls += ' is-wrong';
+          else cls += ' is-dim';
         }
         return `<button class="${cls}" ${reviewTab === 'mistakes' && pick === undefined ? `onclick="retryMistakeOption('${it.key}', ${oi}, ${correctIdx})"` : 'disabled'}>
           <span class="opt-letter">${LETTERS[oi]}</span>
           <span class="opt-text">${txt}</span>
         </button>`;
       }).join('');
+
+      const expCls = activePick === null ? 'neutral' : (activePick === correctIdx ? 'ok' : 'bad');
 
       return `
         <div class="rev-card">
@@ -362,10 +361,10 @@
           </div>
           <div class="q-stem" style="font-size:0.94rem">${stem}</div>
           <div class="opts-list">${optsHtml}</div>
-          ${revealed ? `<div class="exp-box" style="margin-top:10px">${exp}</div>` : `<div style="font-size:0.76rem;color:var(--muted-foreground);margin-top:8px">Tap an option above to re-attempt this question!</div>`}
+          ${revealed ? `<div class="exp-box ${expCls}" style="margin-top:10px">${exp}</div>` : `<div style="font-size:0.76rem;color:var(--muted-foreground);margin-top:8px">Tap an option above to re-attempt this question!</div>`}
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:10px">
             <button class="btn-soft" style="min-height:36px;padding:0 12px" onclick="openChapterNotes('${it.chId}')">Open ${it.chShort} Notes →</button>
-            ${it.fixed ? `<button class="btn-soft" style="min-height:36px;padding:0 12px" onclick="unfixMistake('${it.key}')">Retry Again</button>` : ''}
+            ${reviewTab === 'mistakes' && (it.fixed || pick !== undefined) ? `<button class="btn-soft" style="min-height:36px;padding:0 12px" onclick="unfixMistake('${it.key}')">Retry Again</button>` : ''}
           </div>
         </div>`;
     }).join('') : `

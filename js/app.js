@@ -485,12 +485,21 @@ function renderTrendChart() {
 }
 
 /* Chapter switching */
-function openChapterMcq(chId) {
+function openChapterMcq(chId, filterOpts) {
+  const chChanged = chId !== state.mcqChapter;
   state.mcqChapter = chId;
   state.chapterPos = state.chapterPos || {};
   const savedPos = Number.isInteger(state.chapterPos[chId]) ? state.chapterPos[chId] : 0;
   const maxPos = Math.max(0, (BANK[chId] ? BANK[chId].length : 1) - 1);
-  state.currentIdx = Math.min(Math.max(0, savedPos), maxPos);
+  state.currentIdx = filterOpts ? 0 : Math.min(Math.max(0, savedPos), maxPos);
+  if (filterOpts || chChanged) {
+    const stVal = (filterOpts && filterOpts.status) || 'all';
+    const dfVal = (filterOpts && filterOpts.diff) || 'all';
+    const sqVal = (filterOpts && filterOpts.search) || '';
+    ['d-filter-status', 'm-filter-status'].forEach(id => { const el = document.getElementById(id); if (el) el.value = stVal; });
+    ['d-filter-diff', 'm-filter-diff'].forEach(id => { const el = document.getElementById(id); if (el) el.value = dfVal; });
+    ['d-filter-search', 'm-filter-search'].forEach(id => { const el = document.getElementById(id); if (el) el.value = sqVal; });
+  }
   state.lastAction = { type: 'mcq', chId };
   saveState();
   toggleInlineReset(false);
@@ -785,8 +794,10 @@ function toggleBookmark(chId, origIdx) {
   if (typeof window.updateAppBadges === 'function') window.updateAppBadges();
   updateMcqMeta();
   showToast(added ? 'Saved for quick revision ★' : 'Removed from saved');
-  if (state.mcqLayout === 'quiz') { renderQuizCard(); renderPalettes(); }
-  else renderListMode();
+  if (state.view === 'mcq') {
+    if (state.mcqLayout === 'quiz') { renderQuizCard(); renderPalettes(); }
+    else renderListMode();
+  }
 }
 
 function jumpToFiltered(pos) {
@@ -1099,20 +1110,27 @@ function registerServiceWorker() {
   }).catch(() => {});
 }
 
-// Init
-syncThemeUI();
-applyNoteFontScale();
-const initialRoute = parseRouteHash(window.location.hash);
-if (initialRoute) {
-  if (initialRoute.view === 'mcq' && initialRoute.chId) {
-    state.mcqChapter = initialRoute.chId;
-    state.chapterPos = state.chapterPos || {};
-    state.currentIdx = Number.isInteger(state.chapterPos[initialRoute.chId]) ? state.chapterPos[initialRoute.chId] : 0;
+// Init after all defer scripts (data.js, app.js, mock.js, insights.js) have executed
+function initApp() {
+  syncThemeUI();
+  applyNoteFontScale();
+  const initialRoute = parseRouteHash(window.location.hash);
+  if (initialRoute) {
+    if (initialRoute.view === 'mcq' && initialRoute.chId) {
+      state.mcqChapter = initialRoute.chId;
+      state.chapterPos = state.chapterPos || {};
+      state.currentIdx = Number.isInteger(state.chapterPos[initialRoute.chId]) ? state.chapterPos[initialRoute.chId] : 0;
+    }
+    if (initialRoute.view === 'notes' && initialRoute.chId) state.notesChapter = initialRoute.chId;
+    navigate(initialRoute.view, { fromHash: true, replace: true });
+  } else {
+    navigate(state.view || 'home', { replace: true });
   }
-  if (initialRoute.view === 'notes' && initialRoute.chId) state.notesChapter = initialRoute.chId;
-  navigate(initialRoute.view, { fromHash: true, replace: true });
-} else {
-  navigate(state.view || 'home', { replace: true });
+  updateInstallBanner();
+  registerServiceWorker();
 }
-updateInstallBanner();
-registerServiceWorker();
+if (document.readyState === 'complete') {
+  initApp();
+} else {
+  document.addEventListener('DOMContentLoaded', initApp, { once: true });
+}

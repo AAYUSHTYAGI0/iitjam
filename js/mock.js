@@ -184,13 +184,43 @@
     renderMockView();
   };
 
+  function syncMockExamInPlace(m) {
+    const pos = m.currentPos;
+    const picked = m.responses[pos];
+    const isMarked = !!m.marked[pos];
+    const ansCnt = Object.keys(m.responses).length;
+
+    document.querySelectorAll('#mock-opts-list .opt-btn').forEach(btn => {
+      btn.classList.toggle('mock-opt-sel', Number(btn.dataset.oi) === picked);
+    });
+    const clearBtn = document.getElementById('mock-clear-btn');
+    if (clearBtn) clearBtn.disabled = picked === undefined;
+    const markBtn = document.getElementById('mock-mark-btn');
+    if (markBtn) {
+      markBtn.classList.toggle('saved', isMarked);
+      markBtn.textContent = isMarked ? '⚑ Marked' : '⚐ Mark';
+    }
+    const metaSub = document.getElementById('mock-q-meta-sub');
+    if (metaSub) metaSub.textContent = `Q${pos + 1} of ${m.questions.length} · ${ansCnt} answered`;
+    const palBtn = document.getElementById('mock-palette-btn');
+    if (palBtn) palBtn.textContent = `Palette (${ansCnt}/${m.questions.length})`;
+    const deskCnt = document.getElementById('mock-desk-count');
+    if (deskCnt) deskCnt.textContent = `${ansCnt}/${m.questions.length}`;
+    const deskPal = document.getElementById('mock-desk-palette');
+    if (deskPal) deskPal.innerHTML = buildMockPaletteHtml(m);
+    const mobPal = document.getElementById('mock-palette-sheet-grid');
+    if (mobPal && !document.getElementById('mock-palette-sheet').classList.contains('hidden')) {
+      mobPal.innerHTML = buildMockPaletteHtml(m);
+    }
+  }
+
   window.selectMockOption = function(choiceIdx) {
     const m = getActiveMock();
     if (!m) return;
     m.responses[m.currentPos] = choiceIdx;
     m.visited[m.currentPos] = true;
     saveActiveMock(m);
-    renderMockExam(m);
+    syncMockExamInPlace(m);
   };
 
   window.clearMockResponse = function() {
@@ -198,7 +228,7 @@
     if (!m) return;
     delete m.responses[m.currentPos];
     saveActiveMock(m);
-    renderMockExam(m);
+    syncMockExamInPlace(m);
   };
 
   window.toggleMockMark = function() {
@@ -207,7 +237,7 @@
     if (m.marked[m.currentPos]) delete m.marked[m.currentPos];
     else m.marked[m.currentPos] = true;
     saveActiveMock(m);
-    renderMockExam(m);
+    syncMockExamInPlace(m);
   };
 
   window.jumpMockPos = function(pos) {
@@ -252,6 +282,14 @@
         `Answered: ${ansCnt} · Marked for Review: ${markCnt} · Unanswered: ${unCnt}.`;
     }
     box.classList.toggle('hidden', !show);
+    if (show) {
+      requestAnimationFrame(() => box.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    }
+  };
+
+  const cleanNum = (v) => {
+    const r = Math.round(v * 100) / 100;
+    return r === 0 ? 0 : r;
   };
 
   window.submitMockTest = function(autoSubmitted) {
@@ -298,10 +336,10 @@
       correct,
       wrong,
       skipped: m.questions.length - attempted,
-      score: Math.round(rawScore * 100) / 100,
+      score: cleanNum(rawScore),
       maxMarks,
-      gained: Math.round(gained * 100) / 100,
-      lost: Math.round(lost * 100) / 100,
+      gained: cleanNum(gained),
+      lost: cleanNum(lost),
       pct: maxMarks ? Math.round((Math.max(0, rawScore) / maxMarks) * 100) : 0,
       acc: attempted ? Math.round((correct / attempted) * 100) : 0,
       timeSec: elapsed,
@@ -353,7 +391,7 @@
   function renderMockLobby(host) {
     const active = getActiveMock();
     const resumeHtml = active ? `
-      <div class="cloud-banner" style="margin-bottom:14px">
+      <div class="cloud-banner" style="margin:14px 0">
         <div>
           <div class="cloud-banner-title">Resume: ${active.label}</div>
           <div class="cloud-banner-sub tabular-nums">${Object.keys(active.responses).length}/${active.questions.length} answered · Timer running</div>
@@ -431,7 +469,7 @@
     const ansCount = Object.keys(m.responses).length;
 
     const optsHtml = opts.map((txt, oi) => `
-      <button class="opt-btn ${picked === oi ? 'mock-opt-sel' : ''}" onclick="selectMockOption(${oi})">
+      <button class="opt-btn ${picked === oi ? 'mock-opt-sel' : ''}" data-oi="${oi}" onclick="selectMockOption(${oi})">
         <span class="opt-letter">${LETTERS[oi]}</span>
         <span class="opt-text">${txt}</span>
       </button>`).join('');
@@ -440,7 +478,7 @@
       <div class="exam-topbar">
         <div>
           <div style="font-size:0.75rem;color:var(--muted-foreground);font-weight:700">${m.label}</div>
-          <div class="tabular-nums" style="font-size:0.84rem;font-weight:700">Q${pos + 1} of ${m.questions.length} · ${ansCount} answered</div>
+          <div id="mock-q-meta-sub" class="tabular-nums" style="font-size:0.84rem;font-weight:700">Q${pos + 1} of ${m.questions.length} · ${ansCount} answered</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <span id="mock-timer-readout" class="exam-timer ${left <= 60 ? 'crit' : (left <= 300 ? 'warn' : '')}">${fmtClock(left)}</span>
@@ -448,13 +486,13 @@
         </div>
       </div>
 
-      <div id="mock-submit-confirm" class="reset-inline hidden" style="background:var(--warning-soft);color:var(--foreground);border-color:var(--warning);margin-bottom:12px">
-        <div>
+      <div id="mock-submit-confirm" class="confirm-box hidden" style="background:var(--warning-soft);color:var(--foreground);border:1px solid var(--warning);margin:0 0 12px">
+        <div style="min-width:0;flex:1">
           <strong>Submit this mock test?</strong>
           <div id="mock-submit-summary" style="font-size:0.78rem;color:var(--muted-foreground);margin-top:2px"></div>
         </div>
-        <div class="reset-inline-btns">
-          <button class="btn-soft" style="min-height:36px;padding:0 12px" onclick="toggleMockSubmitConfirm(false)">Keep Going</button>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn-soft" style="min-height:36px;padding:0 12px;background:var(--card)" onclick="toggleMockSubmitConfirm(false)">Keep Going</button>
           <button class="btn-primary-pill" style="min-height:36px;padding:0 14px" onclick="submitMockTest(false)">Submit Now</button>
         </div>
       </div>
@@ -469,14 +507,14 @@
                 <span class="tag tabular-nums">+${marks} / ${pen}</span>
                 ${isPyq ? '<span class="tag tag-pyq">PYQ Concept</span>' : ''}
               </div>
-              <button class="save-btn ${isMarked ? 'saved' : ''}" onclick="toggleMockMark()">${isMarked ? '⚑ Marked' : '⚐ Mark'}</button>
+              <button id="mock-mark-btn" class="save-btn ${isMarked ? 'saved' : ''}" onclick="toggleMockMark()">${isMarked ? '⚑ Marked' : '⚐ Mark'}</button>
             </div>
             <div class="q-stem">${stem}</div>
-            <div class="opts-list">${optsHtml}</div>
+            <div id="mock-opts-list" class="opts-list">${optsHtml}</div>
             <div class="mock-exam-actions">
               <button class="btn-soft" style="min-height:42px;padding:0 14px" onclick="stepMockPos(-1)" ${pos === 0 ? 'disabled' : ''}>← Prev</button>
-              <button class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${picked === undefined ? 'disabled' : ''}>Clear</button>
-              <button class="btn-soft" style="min-height:42px;padding:0 12px" onclick="openMockPalette()">Palette (${ansCount}/${m.questions.length})</button>
+              <button id="mock-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${picked === undefined ? 'disabled' : ''}>Clear</button>
+              <button id="mock-palette-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="openMockPalette()">Palette (${ansCount}/${m.questions.length})</button>
               <button class="btn-primary-pill" style="min-height:42px;padding:0 16px;margin-left:auto" onclick="${pos === m.questions.length - 1 ? 'toggleMockSubmitConfirm(true)' : 'stepMockPos(1)'}">${pos === m.questions.length - 1 ? 'Finish →' : 'Next →'}</button>
             </div>
           </div>
@@ -484,9 +522,9 @@
         <aside class="palette-aside">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
             <strong style="font-size:0.86rem">Exam Palette</strong>
-            <span class="tabular-nums" style="font-size:0.75rem;color:var(--muted-foreground)">${ansCount}/${m.questions.length}</span>
+            <span id="mock-desk-count" class="tabular-nums" style="font-size:0.75rem;color:var(--muted-foreground)">${ansCount}/${m.questions.length}</span>
           </div>
-          <div class="mock-dot-grid">${buildMockPaletteHtml(m)}</div>
+          <div id="mock-desk-palette" class="mock-dot-grid">${buildMockPaletteHtml(m)}</div>
           <div class="legend-row" style="margin-top:12px">
             <span class="leg-item"><span class="leg-sw" style="background:var(--primary)"></span>Answered</span>
             <span class="leg-item"><span class="leg-sw" style="background:var(--warning)"></span>Review</span>
@@ -526,6 +564,7 @@
       const ch = CHAPTERS.find(c => c.id === item.ref.chId);
       const status = item.picked === undefined ? 'Skipped' : (item.picked === correctIdx ? 'Correct ✓' : 'Wrong ✗');
       const statusColor = item.picked === undefined ? 'var(--muted-foreground)' : (item.picked === correctIdx ? 'var(--success)' : 'var(--error)');
+      const expCls = item.picked === undefined ? 'neutral' : (item.picked === correctIdx ? 'ok' : 'bad');
       return `
         <div class="rev-card">
           <div class="q-meta-row">
@@ -541,7 +580,7 @@
             ${item.picked !== undefined && item.picked !== correctIdx ? `<div style="color:var(--error)">Your pick: <strong>${LETTERS[item.picked]}.</strong> ${opts[item.picked]}</div>` : ''}
             <div style="color:var(--success)">Correct: <strong>${LETTERS[correctIdx]}.</strong> ${opts[correctIdx]}</div>
           </div>
-          <div class="exp-box" style="margin-top:10px">${exp}</div>
+          <div class="exp-box ${expCls}" style="margin-top:10px">${exp}</div>
           <div style="margin-top:10px;display:flex;justify-content:flex-end">
             <button class="btn-soft" style="min-height:36px;padding:0 12px" onclick="openChapterNotes('${item.ref.chId}')">Read ${ch ? ch.short : ''} Notes →</button>
           </div>
@@ -563,14 +602,14 @@
             <div class="score-big tabular-nums">${rec.score} <span style="font-size:1.1rem;color:var(--muted-foreground)">/ ${rec.maxMarks}</span></div>
             <div style="font-size:0.82rem;color:var(--muted-foreground);margin-top:4px">${rec.useNegative ? 'JAM negative marking applied' : 'No negative marking'} · Time: ${fmtClock(rec.timeSec)}</div>
           </div>
-          <div class="metric-strip" style="margin:0;flex:1;min-width:220px;border:none;padding:0">
+          <div class="metric-strip" style="margin:0;flex:1 1 240px;min-width:min(100%,240px);border:none;padding:0">
             <div class="metric-cell"><div class="metric-val tabular-nums" style="color:var(--success)">${rec.correct}</div><div class="metric-lbl">Correct</div></div>
             <div class="metric-cell"><div class="metric-val tabular-nums" style="color:var(--error)">${rec.wrong}</div><div class="metric-lbl">Wrong</div></div>
             <div class="metric-cell"><div class="metric-val tabular-nums">${rec.skipped}</div><div class="metric-lbl">Skipped</div></div>
             <div class="metric-cell"><div class="metric-val tabular-nums">${rec.acc}%</div><div class="metric-lbl">Accuracy</div></div>
           </div>
         </div>
-        ${rec.useNegative ? `<div class="callout callout-trap" style="margin:0 0 14px">Marks gained: <strong>+${rec.gained}</strong> · Lost to negative marking: <strong>−${rec.lost}</strong>. <em>In real JAM Section A, skipping an unsure guess often beats risking −⅓ or −⅔!</em></div>` : ''}
+        ${rec.useNegative ? `<div class="callout callout-trap" style="margin:0 0 14px">Marks gained: <strong>+${rec.gained}</strong> · Lost to negative marking: <strong>${rec.lost > 0 ? '−' + rec.lost : '0'}</strong>. <em>In real JAM Section A, skipping an unsure guess often beats risking −⅓ or −⅔!</em></div>` : ''}
 
         <h3 style="font-family:'Fraunces',serif;font-size:1.05rem;margin:0 0 8px">Chapter Breakdown</h3>
         <div style="display:grid;gap:8px;margin-bottom:18px">${chRows}</div>
