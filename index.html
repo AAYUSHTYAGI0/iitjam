@@ -1482,6 +1482,62 @@
       .svg-box svg { min-width: 0; }
     }
 
+
+    /* Cloud Sync Pill & Backup Banner */
+    .header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 36px; padding: 0 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--foreground); font-size: 0.76rem; font-weight: 700;
+      box-shadow: var(--shadow-sm); white-space: nowrap; flex-shrink: 0;
+    }
+    .sync-pill:hover { background: var(--content); }
+    .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--placeholder); flex-shrink: 0; }
+    .sync-dot.ok { background: var(--success); }
+    .sync-dot.busy { background: var(--warning); }
+    .sync-dot.err { background: var(--error); }
+    .sync-dot.off { background: var(--warning); }
+    .cloud-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      width: 100%; text-align: left;
+      padding: 12px 14px; margin-bottom: 14px; border-radius: 16px;
+      background: var(--primary-soft); border: 1px solid var(--primary);
+      color: var(--foreground); box-shadow: var(--shadow-sm);
+    }
+    .cloud-banner-title { font-size: 0.85rem; font-weight: 800; color: var(--foreground); }
+    .cloud-banner-sub { font-size: 0.76rem; color: var(--muted-foreground); margin-top: 2px; line-height: 1.35; }
+    .cloud-banner-cta {
+      padding: 7px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800;
+      background: var(--primary); color: var(--primary-foreground); white-space: nowrap; flex-shrink: 0;
+    }
+    .cloud-status-box {
+      padding: 12px 14px; border-radius: 14px;
+      background: var(--content); border: 1px solid var(--card-border);
+      font-size: 0.82rem; line-height: 1.48; margin-bottom: 12px;
+    }
+    .cloud-status-box strong { color: var(--foreground); }
+    .btn-google {
+      width: 100%; min-height: 46px; padding: 0 16px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--primary); color: var(--primary-foreground);
+      font-size: 0.9rem; font-weight: 700; border: none; box-shadow: var(--shadow-sm);
+    }
+    .btn-google:disabled { opacity: 0.6; cursor: not-allowed; }
+    .popup-fallback {
+      display: block; text-align: center; margin-top: 10px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--warning-soft); color: var(--warning);
+      font-size: 0.8rem; font-weight: 700; text-decoration: none;
+      border: 1px solid var(--warning);
+    }
+    .cloud-err-msg {
+      margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+      background: var(--error-soft); color: var(--error);
+      font-size: 0.78rem; line-height: 1.4;
+    }
+    .cloud-hint { font-size: 0.75rem; color: var(--muted-foreground); line-height: 1.45; margin-top: 10px; }
+
     @media print {
       .app-header, .bottom-nav, .quiz-dock, .chip-strip, .notes-cta-row, .notes-footer { display: none !important; }
       .container { padding: 0; max-width: 100%; }
@@ -1516,10 +1572,16 @@
         <button id="dnav-strategy" class="desk-pill" onclick="navigate('strategy')">Plan</button>
       </nav>
 
-      <button id="theme-btn" class="icon-btn" onclick="toggleTheme()" aria-label="Switch reading theme" title="Switch Light / Night Study theme">
+      <div class="header-right">
+        <button id="sync-btn" class="sync-pill" onclick="openCloudSheet()" aria-label="Cloud sync and backup">
+          <span id="sync-dot" class="sync-dot"></span>
+          <span id="sync-label">Sync</span>
+        </button>
+        <button id="theme-btn" class="icon-btn" onclick="toggleTheme()" aria-label="Switch reading theme" title="Switch Light / Night Study theme">
         <svg id="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         <svg id="theme-icon-sun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-      </button>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -1562,6 +1624,14 @@
           </div>
         </div>
       </div>
+
+      <button id="cloud-local-banner" class="cloud-banner hidden" onclick="openCloudSheet()">
+        <div>
+          <div id="cloud-banner-title" class="cloud-banner-title">Back up your progress</div>
+          <div id="cloud-banner-sub" class="cloud-banner-sub">Tap once to sign in and upload your solved questions safely. Nothing is lost.</div>
+        </div>
+        <span class="cloud-banner-cta">Sync →</span>
+      </button>
 
       <button id="continue-strip" class="continue-bar hidden" onclick="continueLastSession()">
         <div>
@@ -1893,6 +1963,53 @@
         <span class="leg-item"><span class="leg-sw" style="background:var(--error)"></span>Wrong</span>
         <span class="leg-item"><span class="leg-sw" style="background:var(--warning)"></span>Saved</span>
         <span class="leg-item"><span class="leg-sw" style="background:var(--content);border:1px solid var(--border)"></span>Left</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cloud Sync & Backup Bottom Sheet -->
+  <div id="cloud-sheet" class="sheet-backdrop hidden" onclick="if(event.target===this) closeCloudSheet()">
+    <div class="sheet-panel">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h3 class="sheet-title">Cloud Sync &amp; Backup</h3>
+        <button class="mini-pill" onclick="closeCloudSheet()">Close</button>
+      </div>
+
+      <div id="cloud-status-box" class="cloud-status-box">
+        Checking sync status…
+      </div>
+
+      <div id="cloud-signed-out-ui">
+        <button id="btn-google-signin" class="btn-google" onclick="handleGoogleSignIn()">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.24 1.37-1.5 4.02-5.35 4.02-3.22 0-5.85-2.66-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.56-2.46C16.68 3.65 14.55 2.75 12 2.75 6.89 2.75 2.75 6.89 2.75 12s4.14 9.25 9.25 9.25c5.34 0 8.88-3.75 8.88-9.03 0-.6-.07-1.06-.15-1.12z"/></svg>
+          <span>Continue with Google</span>
+        </button>
+        <a id="popup-fallback-link" class="popup-fallback hidden" target="_blank" rel="noopener noreferrer">Open in Browser to Sign In →</a>
+        <div class="cloud-hint">
+          Your already-solved questions on this phone stay 100% safe and automatically merge into the cloud the moment you sign in.
+        </div>
+      </div>
+
+      <div id="cloud-signed-in-ui" class="hidden">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px">
+          <button id="btn-sync-now" class="btn-soft" style="min-height:44px;color:var(--primary);font-weight:700" onclick="handleManualSync()">Sync Now</button>
+          <button class="btn-soft" style="min-height:44px;color:var(--error);background:var(--error-soft)" onclick="handleGoogleSignOut()">Sign Out</button>
+        </div>
+        <div class="cloud-hint">
+          Auto-syncs quietly in the background on every answer, star, and revision. Works offline too — signing out keeps your copy on this phone.
+        </div>
+      </div>
+
+      <div id="cloud-err-msg" class="cloud-err-msg hidden" role="alert"></div>
+
+      <div style="border-top:1px solid var(--card-border);margin-top:14px;padding-top:12px">
+        <div style="font-size:0.74rem;font-weight:700;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px">Extra Manual Safety Backup</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <button class="btn-soft" style="min-height:42px" onclick="exportLocalBackup()">Download Backup</button>
+          <button class="btn-soft" style="min-height:42px" onclick="document.getElementById('backup-file-input').click()">Restore Backup</button>
+        </div>
+        <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden" onchange="importLocalBackup(this)" />
       </div>
     </div>
   </div>
@@ -2365,7 +2482,9 @@ const defaultState = () => ({
   bookmarks: {},
   revised: {},
   orderMap: {},
-  notesPriority: 'all'
+  notesPriority: 'all',
+  resetAt: {},
+  chapterUpdatedAt: {}
 });
 
 let state = loadState();
@@ -2384,8 +2503,126 @@ function loadState() {
   }
 }
 
-function saveState() {
+const BACKUP_KEY = 'jam_bt_2027_prep_hub_v1_backup';
+
+function saveState(opts) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  if (opts && opts.localOnly) return;
+  if (window.__bioCloud && typeof window.__bioCloud.schedulePush === 'function') {
+    window.__bioCloud.schedulePush(!!(opts && opts.immediate));
+  }
+}
+
+function getLocalProgressSummary() {
+  let solved = 0, saved = 0, revised = 0;
+  CHAPTERS.forEach(ch => {
+    const a = state.answers[ch.id] || {};
+    const b = state.bookmarks[ch.id] || {};
+    solved += Object.keys(a).length;
+    saved += Object.keys(b).filter(k => b[k]).length;
+    if (state.revised[ch.id]) revised++;
+  });
+  return { solved, saved, revised };
+}
+
+function updateCloudBanner() {
+  const banner = document.getElementById('cloud-local-banner');
+  if (!banner) return;
+  const signedIn = !!(window.__bioCloud && window.__bioCloud.isSignedIn && window.__bioCloud.isSignedIn());
+  const sum = getLocalProgressSummary();
+  const hasAny = sum.solved > 0 || sum.saved > 0 || sum.revised > 0;
+  banner.classList.toggle('hidden', signedIn || !hasAny);
+  if (!signedIn && hasAny) {
+    document.getElementById('cloud-banner-title').textContent =
+      sum.solved > 0 ? `${sum.solved} solved question${sum.solved === 1 ? '' : 's'} saved only on this phone` : 'Progress saved only on this phone';
+    document.getElementById('cloud-banner-sub').textContent =
+      `Tap once to sign in and auto-upload (${sum.saved} saved · ${sum.revised} revised). Nothing is erased.`;
+  }
+}
+
+function openCloudSheet() {
+  if (window.__bioCloud && typeof window.__bioCloud.refreshUI === 'function') {
+    window.__bioCloud.refreshUI();
+  }
+  document.getElementById('cloud-sheet').classList.remove('hidden');
+}
+function closeCloudSheet() { document.getElementById('cloud-sheet').classList.add('hidden'); }
+function handleGoogleSignIn() {
+  if (window.__bioCloud && typeof window.__bioCloud.signIn === 'function') window.__bioCloud.signIn();
+  else showToast('Cloud sync loading — try again in a second');
+}
+function handleGoogleSignOut() {
+  if (window.__bioCloud && typeof window.__bioCloud.signOut === 'function') window.__bioCloud.signOut();
+}
+function handleManualSync() {
+  if (window.__bioCloud && typeof window.__bioCloud.syncNow === 'function') window.__bioCloud.syncNow();
+}
+
+function exportLocalBackup() {
+  try {
+    const payload = { app: 'BioPrep JAM 2027 BT', exportedAt: new Date().toISOString(), storageKey: STORAGE_KEY, state };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bioprep-jam-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Backup downloaded ✓');
+  } catch (_) {
+    showToast('Could not download backup');
+  }
+}
+
+function importLocalBackup(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '{}'));
+      const incoming = parsed && parsed.state ? parsed.state : parsed;
+      if (!incoming || typeof incoming !== 'object' || !incoming.answers) {
+        showToast('Invalid backup file');
+        return;
+      }
+      if (!localStorage.getItem(BACKUP_KEY)) {
+        try { localStorage.setItem(BACKUP_KEY, JSON.stringify(state)); } catch (_) {}
+      }
+      CHAPTERS.forEach(ch => {
+        const id = ch.id;
+        if (incoming.answers && incoming.answers[id] && typeof incoming.answers[id] === 'object') {
+          state.answers[id] = { ...(state.answers[id] || {}), ...incoming.answers[id] };
+        }
+        if (incoming.bookmarks && incoming.bookmarks[id] && typeof incoming.bookmarks[id] === 'object') {
+          state.bookmarks[id] = { ...(state.bookmarks[id] || {}), ...incoming.bookmarks[id] };
+        }
+        if (incoming.revised && incoming.revised[id]) {
+          state.revised[id] = true;
+        }
+        state.chapterUpdatedAt = state.chapterUpdatedAt || {};
+        state.chapterUpdatedAt[id] = Date.now();
+      });
+      saveState({ immediate: true });
+      refreshActiveView();
+      const s = getLocalProgressSummary();
+      showToast(`Backup merged! ${s.solved} solved ✓`);
+      if (window.__bioCloud && window.__bioCloud.refreshUI) window.__bioCloud.refreshUI();
+    } catch (_) {
+      showToast('Could not read backup JSON');
+    } finally {
+      input.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function refreshActiveView() {
+  if (state.view === 'home') renderHome();
+  else if (state.view === 'mcq') renderMcqView();
+  else if (state.view === 'notes') renderNotesView();
 }
 
 function showToast(msg) {
@@ -2547,6 +2784,7 @@ function renderHome() {
   }
 
   renderTrendChart();
+  updateCloudBanner();
 }
 
 function continueLastSession() {
@@ -2848,6 +3086,8 @@ function selectOption(chId, origIdx, choiceIdx) {
   if (!state.answers[chId]) state.answers[chId] = {};
   if (state.answers[chId][origIdx] !== undefined) return;
   state.answers[chId][origIdx] = choiceIdx;
+  state.chapterUpdatedAt = state.chapterUpdatedAt || {};
+  state.chapterUpdatedAt[chId] = Date.now();
   state.lastAction = { type: 'mcq', chId };
   saveState();
   updateMcqMeta();
@@ -2866,6 +3106,8 @@ function toggleBookmark(chId, origIdx) {
   let added = false;
   if (state.bookmarks[chId][origIdx]) delete state.bookmarks[chId][origIdx];
   else { state.bookmarks[chId][origIdx] = true; added = true; }
+  state.chapterUpdatedAt = state.chapterUpdatedAt || {};
+  state.chapterUpdatedAt[chId] = Date.now();
   saveState();
   updateMcqMeta();
   showToast(added ? 'Saved for quick revision ★' : 'Removed from saved');
@@ -2915,8 +3157,13 @@ function toggleInlineReset(show) {
 
 function confirmResetChapter() {
   delete state.answers[state.mcqChapter];
+  const now = Date.now();
+  state.resetAt = state.resetAt || {};
+  state.chapterUpdatedAt = state.chapterUpdatedAt || {};
+  state.resetAt[state.mcqChapter] = now;
+  state.chapterUpdatedAt[state.mcqChapter] = now;
   state.currentIdx = 0;
-  saveState();
+  saveState({ immediate: true });
   toggleInlineReset(false);
   renderMcqView();
   showToast('Chapter progress reset');
@@ -3064,6 +3311,8 @@ function toggleRevisedChapter() {
   let nowRev = false;
   if (state.revised[state.notesChapter]) delete state.revised[state.notesChapter];
   else { state.revised[state.notesChapter] = true; nowRev = true; }
+  state.chapterUpdatedAt = state.chapterUpdatedAt || {};
+  state.chapterUpdatedAt[state.notesChapter] = Date.now();
   saveState();
   updateRevisedUI();
   renderChapterTabs('notes-chapter-tabs', state.notesChapter, 'openChapterNotes');
@@ -3082,7 +3331,7 @@ window.addEventListener('scroll', updateReadProgress, { passive: true });
 
 /* Keyboard shortcuts on desktop */
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeFilterSheet(); closePaletteSheet(); return; }
+  if (e.key === 'Escape') { closeFilterSheet(); closePaletteSheet(); closeCloudSheet(); return; }
   if (state.view !== 'mcq' || state.mcqLayout !== 'quiz') return;
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target.tagName || '').toUpperCase())) return;
   if (!filteredIndices.length) return;
@@ -3101,5 +3350,560 @@ document.addEventListener('keydown', (e) => {
 syncThemeUI();
 navigate(state.view || 'home');
 </script>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signOut,
+    onAuthStateChanged
+  } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+  import {
+    getFirestore,
+    doc,
+    getDoc,
+    setDoc,
+    onSnapshot,
+    serverTimestamp
+  } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDtAhOE8RobHgjcNnN3Z_TMuxnV3UbgcLM",
+    appId: "1:829795263205:web:efca9a3b2e9b8aac0caa0c",
+    authDomain: "prismatic-pattern-bzp7b.firebaseapp.com",
+    messagingSenderId: "829795263205",
+    projectId: "prismatic-pattern-bzp7b",
+    projectNumber: "829795263205",
+    storageBucket: "prismatic-pattern-bzp7b.firebasestorage.app",
+    firestoreDatabaseId: "bioprep-jam-db"
+  };
+
+  const CH_IDS = [
+    'cell_biology',
+    'animal_physiology',
+    'plant_biology',
+    'immunology',
+    'plant_biotech',
+    'bioinformatics'
+  ];
+  const CH_LEN = {
+    cell_biology: 60,
+    animal_physiology: 60,
+    plant_biology: 60,
+    immunology: 60,
+    plant_biotech: 60,
+    bioinformatics: 30
+  };
+  const MAX_EPOCH = 4102444800000;
+
+  const OperationType = {
+    CREATE: 'create',
+    UPDATE: 'update',
+    DELETE: 'delete',
+    LIST: 'list',
+    GET: 'get',
+    WRITE: 'write'
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+  let currentUser = null;
+  let unsubSnap = null;
+  let pushTimer = null;
+  let hasPendingLocalPush = false;
+  let initialMergeDone = false;
+  let existingMigratedAt = null;
+  let lastSyncStatus = 'idle'; // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
+  let lastSyncTime = null;
+  let lastErrorText = '';
+  let showPopupFallback = false;
+
+  function handleFirestoreError(error, operationType, path) {
+    const u = auth.currentUser;
+    const errInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      operationType,
+      path,
+      authInfo: {
+        userId: u ? u.uid : null,
+        email: u ? u.email : null,
+        emailVerified: u ? u.emailVerified : null,
+        isAnonymous: u ? u.isAnonymous : null,
+        tenantId: u ? u.tenantId : null,
+        providerInfo: u && u.providerData ? u.providerData.map(p => ({ providerId: p.providerId, email: p.email })) : []
+      }
+    };
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+    return errInfo;
+  }
+
+  function encodeAnswers(answersObj) {
+    const out = {};
+    CH_IDS.forEach(ch => {
+      const len = CH_LEN[ch];
+      const map = (answersObj && answersObj[ch]) || {};
+      let s = '';
+      for (let i = 0; i < len; i++) {
+        const v = map[i];
+        s += (v === 0 || v === 1 || v === 2 || v === 3) ? String(v) : '-';
+      }
+      out[ch] = s;
+    });
+    return out;
+  }
+
+  function decodeAnswers(encoded) {
+    const out = {};
+    CH_IDS.forEach(ch => {
+      const len = CH_LEN[ch];
+      const str = encoded && typeof encoded[ch] === 'string' ? encoded[ch] : '';
+      const map = {};
+      for (let i = 0; i < Math.min(len, str.length); i++) {
+        const c = str[i];
+        if (c === '0' || c === '1' || c === '2' || c === '3') map[i] = Number(c);
+      }
+      if (Object.keys(map).length) out[ch] = map;
+    });
+    return out;
+  }
+
+  function encodeBookmarks(bmObj) {
+    const out = {};
+    CH_IDS.forEach(ch => {
+      const len = CH_LEN[ch];
+      const map = (bmObj && bmObj[ch]) || {};
+      let s = '';
+      for (let i = 0; i < len; i++) s += map[i] ? '1' : '0';
+      out[ch] = s;
+    });
+    return out;
+  }
+
+  function decodeBookmarks(encoded) {
+    const out = {};
+    CH_IDS.forEach(ch => {
+      const len = CH_LEN[ch];
+      const str = encoded && typeof encoded[ch] === 'string' ? encoded[ch] : '';
+      const map = {};
+      for (let i = 0; i < Math.min(len, str.length); i++) {
+        if (str[i] === '1') map[i] = true;
+      }
+      if (Object.keys(map).length) out[ch] = map;
+    });
+    return out;
+  }
+
+  function sanitizeRevised(revObj) {
+    const out = {};
+    CH_IDS.forEach(ch => {
+      if (revObj && revObj[ch] === true) out[ch] = true;
+    });
+    return out;
+  }
+
+  function sanitizeEpochMap(m) {
+    const out = {};
+    if (!m || typeof m !== 'object') return out;
+    CH_IDS.forEach(ch => {
+      const v = m[ch];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_EPOCH) {
+        out[ch] = Math.floor(v);
+      }
+    });
+    return out;
+  }
+
+  function buildPayload(user, isFirstLocalMigration) {
+    const payload = {
+      uid: user.uid,
+      schemaVersion: 1,
+      answers: encodeAnswers(state.answers),
+      bookmarks: encodeBookmarks(state.bookmarks),
+      revised: sanitizeRevised(state.revised),
+      resetAt: sanitizeEpochMap(state.resetAt),
+      chapterUpdatedAt: sanitizeEpochMap(state.chapterUpdatedAt),
+      updatedAt: serverTimestamp()
+    };
+    const dn = (user.displayName || '').trim().slice(0, 100);
+    if (dn) payload.displayName = dn;
+    if (['all', 'high', 'med'].includes(state.notesPriority)) payload.notesPriority = state.notesPriority;
+    if (CH_IDS.includes(state.mcqChapter)) payload.mcqChapter = state.mcqChapter;
+    if (CH_IDS.includes(state.notesChapter)) payload.notesChapter = state.notesChapter;
+    if (state.lastAction && ['mcq', 'notes'].includes(state.lastAction.type) && CH_IDS.includes(state.lastAction.chId)) {
+      payload.lastAction = { type: state.lastAction.type, chId: state.lastAction.chId };
+    }
+    if (existingMigratedAt) {
+      payload.migratedFromLocalAt = existingMigratedAt;
+    } else if (isFirstLocalMigration) {
+      payload.migratedFromLocalAt = serverTimestamp();
+    }
+    return payload;
+  }
+
+  function mergeChapterProgress(local, cloud, unionFlags) {
+    const merged = {
+      answers: {},
+      bookmarks: {},
+      revised: {},
+      resetAt: {},
+      chapterUpdatedAt: {}
+    };
+    let localHadMore = false;
+    const cAnswers = decodeAnswers(cloud.answers);
+    const cBookmarks = decodeBookmarks(cloud.bookmarks);
+    const cRevised = sanitizeRevised(cloud.revised);
+    const cReset = sanitizeEpochMap(cloud.resetAt);
+    const cUpd = sanitizeEpochMap(cloud.chapterUpdatedAt);
+    const lReset = sanitizeEpochMap(local.resetAt);
+    const lUpd = sanitizeEpochMap(local.chapterUpdatedAt);
+
+    CH_IDS.forEach(ch => {
+      const lr = lReset[ch] || 0;
+      const cr = cReset[ch] || 0;
+      const lu = lUpd[ch] || 0;
+      const cu = cUpd[ch] || 0;
+      const lAns = (local.answers && local.answers[ch]) || {};
+      const cAns = cAnswers[ch] || {};
+      let nextAns = {};
+
+      if (cr > lr && cr > lu) {
+        nextAns = { ...cAns };
+      } else if (lr > cr && lr > cu) {
+        nextAns = { ...lAns };
+        if (JSON.stringify(nextAns) !== JSON.stringify(cAns)) localHadMore = true;
+      } else {
+        // Safe non-destructive union — never drops solved questions from either device
+        nextAns = lu >= cu ? { ...cAns, ...lAns } : { ...lAns, ...cAns };
+        Object.keys(lAns).forEach(k => {
+          if (cAns[k] === undefined || (lu > cu && cAns[k] !== lAns[k])) localHadMore = true;
+        });
+      }
+      if (Object.keys(nextAns).length) merged.answers[ch] = nextAns;
+
+      const lBm = (local.bookmarks && local.bookmarks[ch]) || {};
+      const cBm = cBookmarks[ch] || {};
+      let nextBm = {};
+      if (unionFlags) {
+        nextBm = { ...cBm, ...lBm };
+        Object.keys(lBm).forEach(k => { if (lBm[k] && !cBm[k]) localHadMore = true; });
+      } else {
+        nextBm = { ...cBm };
+      }
+      if (Object.keys(nextBm).length) merged.bookmarks[ch] = nextBm;
+
+      if (unionFlags) {
+        if (local.revised && local.revised[ch]) {
+          merged.revised[ch] = true;
+          if (!cRevised[ch]) localHadMore = true;
+        } else if (cRevised[ch]) {
+          merged.revised[ch] = true;
+        }
+      } else if (cRevised[ch]) {
+        merged.revised[ch] = true;
+      }
+
+      if (Math.max(lr, cr) > 0) merged.resetAt[ch] = Math.max(lr, cr);
+      if (Math.max(lu, cu) > 0) merged.chapterUpdatedAt[ch] = Math.max(lu, cu);
+    });
+
+    if (CH_IDS.includes(cloud.mcqChapter) && !localHadMore) merged.mcqChapter = cloud.mcqChapter;
+    if (CH_IDS.includes(cloud.notesChapter) && !localHadMore) merged.notesChapter = cloud.notesChapter;
+    if (['all', 'high', 'med'].includes(cloud.notesPriority) && !localHadMore) merged.notesPriority = cloud.notesPriority;
+    return { merged, localHadMore };
+  }
+
+  function applyMergedToState(merged) {
+    state.answers = merged.answers;
+    state.bookmarks = merged.bookmarks;
+    state.revised = merged.revised;
+    state.resetAt = merged.resetAt;
+    state.chapterUpdatedAt = merged.chapterUpdatedAt;
+    if (merged.mcqChapter && !state.lastAction) state.mcqChapter = merged.mcqChapter;
+    saveState({ localOnly: true });
+    refreshActiveView();
+  }
+
+  function savePreMergeBackupOnce() {
+    try {
+      if (!localStorage.getItem(BACKUP_KEY)) {
+        localStorage.setItem(BACKUP_KEY, JSON.stringify(state));
+      }
+    } catch (_) {}
+  }
+
+  function setStatus(status, errMsg) {
+    lastSyncStatus = status;
+    if (errMsg !== undefined) lastErrorText = errMsg;
+    if (status === 'synced') lastSyncTime = new Date();
+    refreshUI();
+  }
+
+  function refreshUI() {
+    const dot = document.getElementById('sync-dot');
+    const lbl = document.getElementById('sync-label');
+    const box = document.getElementById('cloud-status-box');
+    const outUI = document.getElementById('cloud-signed-out-ui');
+    const inUI = document.getElementById('cloud-signed-in-ui');
+    const errEl = document.getElementById('cloud-err-msg');
+    const fbLink = document.getElementById('popup-fallback-link');
+    const sum = getLocalProgressSummary();
+
+    if (dot && lbl) {
+      dot.className = 'sync-dot';
+      if (!currentUser) {
+        lbl.textContent = 'Sync';
+      } else if (lastSyncStatus === 'syncing') {
+        dot.classList.add('busy'); lbl.textContent = 'Saving';
+      } else if (lastSyncStatus === 'offline') {
+        dot.classList.add('off'); lbl.textContent = 'Offline';
+      } else if (lastSyncStatus === 'error') {
+        dot.classList.add('err'); lbl.textContent = 'Retry';
+      } else {
+        dot.classList.add('ok'); lbl.textContent = 'Synced';
+      }
+    }
+
+    if (outUI && inUI) {
+      outUI.classList.toggle('hidden', !!currentUser);
+      inUI.classList.toggle('hidden', !currentUser);
+    }
+
+    if (box) {
+      if (!currentUser) {
+        box.innerHTML =
+          `<strong>Not signed in (Local Phone Mode)</strong><br/>` +
+          `Currently saved on this phone: <strong>${sum.solved} solved</strong> · ${sum.saved} saved · ${sum.revised} revised.`;
+      } else {
+        const who = (currentUser.displayName || currentUser.email || 'Google Account').replace(/[<>&"]/g, '');
+        const when = lastSyncTime ? lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now';
+        const statusText = lastSyncStatus === 'syncing'
+          ? 'Uploading changes…'
+          : lastSyncStatus === 'offline'
+            ? 'Offline — changes saved locally & queued'
+            : lastSyncStatus === 'error'
+              ? 'Sync paused — tap Sync Now to retry'
+              : `Synced at ${when}`;
+        box.innerHTML =
+          `<strong>${who}</strong><br/>` +
+          `Status: <strong>${statusText}</strong><br/>` +
+          `Total progress: <strong>${sum.solved} solved</strong> · ${sum.saved} saved · ${sum.revised} revised.`;
+      }
+    }
+
+    if (errEl) {
+      errEl.textContent = lastErrorText || '';
+      errEl.classList.toggle('hidden', !lastErrorText);
+    }
+    if (fbLink) {
+      const stand = new URL(window.location.href);
+      if (stand.hostname === '127.0.0.1') stand.hostname = 'localhost';
+      fbLink.href = stand.toString();
+      fbLink.classList.toggle('hidden', !(showPopupFallback || window.self !== window.top));
+    }
+    if (typeof updateCloudBanner === 'function') updateCloudBanner();
+  }
+
+  async function pushToCloudNow() {
+    if (!currentUser || !initialMergeDone) return;
+    if (!navigator.onLine) {
+      setStatus('offline', '');
+      return;
+    }
+    const path = `userProgress/${currentUser.uid}`;
+    const ref = doc(db, 'userProgress', currentUser.uid);
+    hasPendingLocalPush = true;
+    setStatus('syncing', '');
+    try {
+      const payload = buildPayload(currentUser, false);
+      const mergeFields = Object.keys(payload).filter(k => k !== 'uid' && k !== 'migratedFromLocalAt');
+      await setDoc(ref, payload, { mergeFields });
+      hasPendingLocalPush = false;
+      setStatus('synced', '');
+    } catch (err) {
+      hasPendingLocalPush = false;
+      const msg = err && err.message ? err.message : String(err);
+      if (msg.includes('Missing or insufficient permissions')) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+        setStatus('error', 'Cloud rules blocked write — progress stays safe on your phone.');
+      } else if (msg.includes('offline') || !navigator.onLine) {
+        setStatus('offline', '');
+      } else {
+        console.error('Cloud push failed:', err);
+        setStatus('error', 'Could not reach cloud right now — your progress is still saved locally.');
+      }
+    }
+  }
+
+  function schedulePush(immediate) {
+    if (!currentUser || !initialMergeDone) return;
+    hasPendingLocalPush = true;
+    clearTimeout(pushTimer);
+    if (immediate) {
+      pushToCloudNow();
+    } else {
+      setStatus(navigator.onLine ? 'syncing' : 'offline', '');
+      pushTimer = setTimeout(pushToCloudNow, 750);
+    }
+  }
+
+  async function initialSyncForUser(user) {
+    const path = `userProgress/${user.uid}`;
+    const ref = doc(db, 'userProgress', user.uid);
+    setStatus('syncing', '');
+    savePreMergeBackupOnce();
+    const localBefore = getLocalProgressSummary();
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        // First time ever on cloud — upload ALL existing local data immediately!
+        existingMigratedAt = null;
+        const payload = buildPayload(user, localBefore.solved > 0 || localBefore.saved > 0 || localBefore.revised > 0);
+        await setDoc(ref, payload);
+        if (payload.migratedFromLocalAt) {
+          const postSnap = await getDoc(ref);
+          if (postSnap.exists()) existingMigratedAt = (postSnap.data() || {}).migratedFromLocalAt || existingMigratedAt;
+        }
+        initialMergeDone = true;
+        setStatus('synced', '');
+        showToast(localBefore.solved > 0
+          ? `All ${localBefore.solved} solved questions backed up! ☁`
+          : 'Cloud sync turned on ✓');
+      } else {
+        const cloudData = snap.data() || {};
+        existingMigratedAt = cloudData.migratedFromLocalAt || null;
+        const { merged, localHadMore } = mergeChapterProgress(state, cloudData, true);
+        applyMergedToState(merged);
+        if (localHadMore) {
+          const payload = buildPayload(user, !existingMigratedAt);
+          await setDoc(ref, payload);
+          if (!existingMigratedAt && payload.migratedFromLocalAt) {
+            const postSnap = await getDoc(ref);
+            if (postSnap.exists()) existingMigratedAt = (postSnap.data() || {}).migratedFromLocalAt || existingMigratedAt;
+          }
+        }
+        initialMergeDone = true;
+        const after = getLocalProgressSummary();
+        setStatus('synced', '');
+        showToast(`Synced! ${after.solved} solved questions ready ☁`);
+      }
+
+      // Attach live listener inside authenticated scope
+      if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+      unsubSnap = onSnapshot(
+        ref,
+        (s) => {
+          if (!s.exists()) return;
+          const d = s.data() || {};
+          if (d.migratedFromLocalAt) existingMigratedAt = d.migratedFromLocalAt;
+          if (s.metadata.hasPendingWrites || hasPendingLocalPush) return;
+          const { merged } = mergeChapterProgress(state, d, false);
+          applyMergedToState(merged);
+          setStatus('synced', '');
+        },
+        (err) => {
+          const msg = err && err.message ? err.message : String(err);
+          if (msg.includes('Missing or insufficient permissions')) {
+            handleFirestoreError(err, OperationType.GET, path);
+          }
+          setStatus('error', 'Live sync paused — progress stays safe locally.');
+        }
+      );
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      if (msg.includes('Missing or insufficient permissions')) {
+        handleFirestoreError(err, OperationType.GET, path);
+        setStatus('error', 'Cloud permission denied — your phone copy is safe.');
+      } else if (msg.includes('offline') || !navigator.onLine) {
+        setStatus('offline', '');
+      } else {
+        console.error('Initial sync error:', err);
+        setStatus('error', 'Cloud unavailable right now — your phone progress is untouched.');
+      }
+    }
+  }
+
+  async function doSignIn() {
+    const standaloneUrl = new URL(window.location.href);
+    if (standaloneUrl.hostname === '127.0.0.1') {
+      standaloneUrl.hostname = 'localhost';
+      window.location.replace(standaloneUrl.toString());
+      return;
+    }
+    const btn = document.getElementById('btn-google-signin');
+    if (btn) btn.disabled = true;
+    showPopupFallback = false;
+    lastErrorText = '';
+    refreshUI();
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = err && err.code ? err.code : '';
+      if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/unauthorized-domain'].includes(code)) {
+        showPopupFallback = true;
+        lastErrorText = code === 'auth/unauthorized-domain'
+          ? 'This URL needs to be authorized in Firebase Auth. Use the link below or try on https://iitjam.vercel.app.'
+          : 'Sign-in popup was blocked or closed. Tap "Open in Browser to Sign In" below or try again.';
+      } else {
+        lastErrorText = 'Sign-in failed. Your local progress is completely safe — please try again.';
+      }
+      refreshUI();
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function doSignOut() {
+    clearTimeout(pushTimer);
+    if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+    initialMergeDone = false;
+    existingMigratedAt = null;
+    hasPendingLocalPush = false;
+    try {
+      await signOut(auth);
+      showToast('Signed out — local copy kept safe');
+    } catch (_) {
+      showToast('Sign-out issue — try again');
+    }
+  }
+
+  window.addEventListener('online', () => {
+    if (currentUser && initialMergeDone) pushToCloudNow();
+    else if (currentUser) initialSyncForUser(currentUser);
+  });
+  window.addEventListener('offline', () => {
+    if (currentUser) setStatus('offline', '');
+  });
+
+  onAuthStateChanged(auth, (user) => {
+    if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+    currentUser = user || null;
+    initialMergeDone = false;
+    hasPendingLocalPush = false;
+    existingMigratedAt = null;
+    clearTimeout(pushTimer);
+    if (!user) {
+      setStatus('idle', '');
+      return;
+    }
+    initialSyncForUser(user);
+  });
+
+  window.__bioCloud = {
+    isSignedIn: () => !!currentUser,
+    signIn: doSignIn,
+    signOut: doSignOut,
+    syncNow: () => (initialMergeDone ? pushToCloudNow() : (currentUser && initialSyncForUser(currentUser))),
+    schedulePush,
+    refreshUI
+  };
+
+  refreshUI();
+</script>
+
 </body>
 </html>

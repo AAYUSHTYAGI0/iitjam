@@ -1,0 +1,201 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection: userProgress (document ID: Firebase Auth UID)
+//   Fields:
+//     - uid: string (required, immutable, == userId == request.auth.uid, size <= 128)
+//     - displayName: string (optional, size <= 100)
+//     - schemaVersion: int (required, == 1)
+//     - answers: map (required, keys subset of 6 chapter IDs; each value matches fixed-length ^[0-3-]{60}$ or ^[0-3-]{30}$)
+//     - bookmarks: map (required, keys subset of 6 chapter IDs; each value matches fixed-length ^[01]{60}$ or ^[01]{30}$)
+//     - revised: map (required, keys subset of 6 chapter IDs; each value is bool)
+//     - resetAt: map (optional, keys subset of 6 chapter IDs; each value is int >= 0 and <= 4102444800000)
+//     - chapterUpdatedAt: map (optional, keys subset of 6 chapter IDs; each value is int >= 0 and <= 4102444800000)
+//     - notesPriority: string (optional, one of 'all', 'high', 'med')
+//     - mcqChapter: string (optional, one of 6 chapter IDs)
+//     - notesChapter: string (optional, one of 6 chapter IDs)
+//     - lastAction: map (optional, exact keys ['type', 'chId']; type in ['mcq', 'notes']; chId in 6 chapter IDs)
+//     - migratedFromLocalAt: timestamp (optional, immutable once set)
+//     - updatedAt: timestamp (required)
+//
+// Access Matrix:
+//   /userProgress/{userId}:
+//     - get:    owner only (request.auth != null && request.auth.uid == userId)
+//     - list:   denied (no cross-user listing needed; single-doc lookup by own UID only)
+//     - create: owner only, uid == userId == request.auth.uid, isValidUserProgress(request.resource.data)
+//     - update: owner only, uid unchanged, isValidUserProgress(request.resource.data), migratedFromLocalAt unchanged if already set
+//     - delete: owner only (request.auth != null && request.auth.uid == userId)
+//   All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidChapterId(ch) {
+      return ch is string && ch in [
+        'cell_biology',
+        'animal_physiology',
+        'plant_biology',
+        'immunology',
+        'plant_biotech',
+        'bioinformatics'
+      ];
+    }
+
+    function isValidChapterKeys(m) {
+      return m is map && m.keys().hasOnly([
+        'cell_biology',
+        'animal_physiology',
+        'plant_biology',
+        'immunology',
+        'plant_biotech',
+        'bioinformatics'
+      ]);
+    }
+
+    function isValidAnswerStr(m, key, pattern) {
+      return !(key in m) || (m[key] is string && m[key].matches(pattern));
+    }
+
+    function isValidAnswers(m) {
+      return isValidChapterKeys(m)
+        && m.keys().hasAll([
+          'cell_biology',
+          'animal_physiology',
+          'plant_biology',
+          'immunology',
+          'plant_biotech',
+          'bioinformatics'
+        ])
+        && isValidAnswerStr(m, 'cell_biology', '^[0-3-]{60}$')
+        && isValidAnswerStr(m, 'animal_physiology', '^[0-3-]{60}$')
+        && isValidAnswerStr(m, 'plant_biology', '^[0-3-]{60}$')
+        && isValidAnswerStr(m, 'immunology', '^[0-3-]{60}$')
+        && isValidAnswerStr(m, 'plant_biotech', '^[0-3-]{60}$')
+        && isValidAnswerStr(m, 'bioinformatics', '^[0-3-]{30}$');
+    }
+
+    function isValidBookmarks(m) {
+      return isValidChapterKeys(m)
+        && m.keys().hasAll([
+          'cell_biology',
+          'animal_physiology',
+          'plant_biology',
+          'immunology',
+          'plant_biotech',
+          'bioinformatics'
+        ])
+        && isValidAnswerStr(m, 'cell_biology', '^[01]{60}$')
+        && isValidAnswerStr(m, 'animal_physiology', '^[01]{60}$')
+        && isValidAnswerStr(m, 'plant_biology', '^[01]{60}$')
+        && isValidAnswerStr(m, 'immunology', '^[01]{60}$')
+        && isValidAnswerStr(m, 'plant_biotech', '^[01]{60}$')
+        && isValidAnswerStr(m, 'bioinformatics', '^[01]{30}$');
+    }
+
+    function isValidBoolField(m, key) {
+      return !(key in m) || m[key] is bool;
+    }
+
+    function isValidRevised(m) {
+      return isValidChapterKeys(m)
+        && isValidBoolField(m, 'cell_biology')
+        && isValidBoolField(m, 'animal_physiology')
+        && isValidBoolField(m, 'plant_biology')
+        && isValidBoolField(m, 'immunology')
+        && isValidBoolField(m, 'plant_biotech')
+        && isValidBoolField(m, 'bioinformatics');
+    }
+
+    function isValidEpochField(m, key) {
+      return !(key in m) || (m[key] is int && m[key] >= 0 && m[key] <= 4102444800000);
+    }
+
+    function isValidEpochMap(m) {
+      return isValidChapterKeys(m)
+        && isValidEpochField(m, 'cell_biology')
+        && isValidEpochField(m, 'animal_physiology')
+        && isValidEpochField(m, 'plant_biology')
+        && isValidEpochField(m, 'immunology')
+        && isValidEpochField(m, 'plant_biotech')
+        && isValidEpochField(m, 'bioinformatics');
+    }
+
+    function isValidLastAction(la) {
+      return la is map
+        && la.keys().hasAll(['type', 'chId'])
+        && la.keys().hasOnly(['type', 'chId'])
+        && la.type is string
+        && la.type in ['mcq', 'notes']
+        && isValidChapterId(la.chId);
+    }
+
+    function isValidUserProgress(data) {
+      return data.keys().hasAll(['uid', 'schemaVersion', 'answers', 'bookmarks', 'revised', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'schemaVersion',
+          'answers',
+          'bookmarks',
+          'revised',
+          'resetAt',
+          'chapterUpdatedAt',
+          'notesPriority',
+          'mcqChapter',
+          'notesChapter',
+          'lastAction',
+          'migratedFromLocalAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid.size() > 0
+        && data.uid.size() <= 128
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100))
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && isValidAnswers(data.answers)
+        && isValidBookmarks(data.bookmarks)
+        && isValidRevised(data.revised)
+        && (!('resetAt' in data) || isValidEpochMap(data.resetAt))
+        && (!('chapterUpdatedAt' in data) || isValidEpochMap(data.chapterUpdatedAt))
+        && (!('notesPriority' in data) || (data.notesPriority is string && data.notesPriority in ['all', 'high', 'med']))
+        && (!('mcqChapter' in data) || isValidChapterId(data.mcqChapter))
+        && (!('notesChapter' in data) || isValidChapterId(data.notesChapter))
+        && (!('lastAction' in data) || isValidLastAction(data.lastAction))
+        && (!('migratedFromLocalAt' in data) || data.migratedFromLocalAt is timestamp)
+        && data.updatedAt == request.time;
+    }
+
+    match /userProgress/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && (!('migratedFromLocalAt' in request.resource.data) || request.resource.data.migratedFromLocalAt == request.time)
+        && isValidUserProgress(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid'])
+        && (
+          ('migratedFromLocalAt' in resource.data && areImmutableFieldsUnchanged(['migratedFromLocalAt']))
+          || (!('migratedFromLocalAt' in resource.data) && (!('migratedFromLocalAt' in request.resource.data) || request.resource.data.migratedFromLocalAt == request.time))
+        )
+        && isValidUserProgress(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

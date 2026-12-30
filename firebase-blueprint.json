@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "UserProgress": {
+      "title": "User Study Progress",
+      "description": "Compact, single-owner IIT JAM 2027 BT study progress for one authenticated learner. Encodes per-chapter answers and bookmarks as fixed-length validated strings matching BANK question counts, keeping documents under 2 KB and leaving browser localStorage untouched as offline fallback.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching the document ID and request.auth.uid.",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional non-sensitive display name from Google profile.",
+          "maxLength": 100
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Schema version integer (must be 1)."
+        },
+        "answers": {
+          "type": "object",
+          "description": "Per-chapter answer strings: '-' for unanswered, '0'-'3' for selected option index. Lengths match BANK (60 for 5 chapters, 30 for bioinformatics). All 6 chapter keys required.",
+          "properties": {
+            "cell_biology": { "type": "string", "pattern": "^[0-3-]{60}$" },
+            "animal_physiology": { "type": "string", "pattern": "^[0-3-]{60}$" },
+            "plant_biology": { "type": "string", "pattern": "^[0-3-]{60}$" },
+            "immunology": { "type": "string", "pattern": "^[0-3-]{60}$" },
+            "plant_biotech": { "type": "string", "pattern": "^[0-3-]{60}$" },
+            "bioinformatics": { "type": "string", "pattern": "^[0-3-]{30}$" }
+          }
+        },
+        "bookmarks": {
+          "type": "object",
+          "description": "Per-chapter bookmark bitstrings ('0' unsaved, '1' saved). All 6 chapter keys required.",
+          "properties": {
+            "cell_biology": { "type": "string", "pattern": "^[01]{60}$" },
+            "animal_physiology": { "type": "string", "pattern": "^[01]{60}$" },
+            "plant_biology": { "type": "string", "pattern": "^[01]{60}$" },
+            "immunology": { "type": "string", "pattern": "^[01]{60}$" },
+            "plant_biotech": { "type": "string", "pattern": "^[01]{60}$" },
+            "bioinformatics": { "type": "string", "pattern": "^[01]{30}$" }
+          }
+        },
+        "revised": {
+          "type": "object",
+          "description": "Required map of optional boolean flags (keys subset of the 6 chapter IDs) marking chapters whose notes have been revised."
+        },
+        "resetAt": {
+          "type": "object",
+          "description": "Optional map (keys subset of the 6 chapter IDs) of integer epoch-ms timestamps (0 <= v <= 4102444800000) for explicit chapter resets."
+        },
+        "chapterUpdatedAt": {
+          "type": "object",
+          "description": "Optional map (keys subset of the 6 chapter IDs) of integer epoch-ms timestamps (0 <= v <= 4102444800000) for latest answer change."
+        },
+        "notesPriority": {
+          "type": "string",
+          "description": "Active notes priority filter ('all', 'high', or 'med')."
+        },
+        "mcqChapter": {
+          "type": "string",
+          "description": "Last active MCQ chapter ID."
+        },
+        "notesChapter": {
+          "type": "string",
+          "description": "Last active Notes chapter ID."
+        },
+        "lastAction": {
+          "type": "object",
+          "description": "Last study action for Continue Studying bar ({ type: 'mcq'|'notes', chId })."
+        },
+        "migratedFromLocalAt": {
+          "type": "timestamp",
+          "description": "Optional timestamp when local phone progress was first merged into the cloud."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Last cloud sync server timestamp."
+        }
+      },
+      "required": ["uid", "schemaVersion", "answers", "bookmarks", "revised", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userProgress/{userId}": {
+      "schema": "UserProgress",
+      "description": "Private per-user study progress document readable, writable, and deletable strictly by its authenticated owner (userId == request.auth.uid)."
+    }
+  }
+}
