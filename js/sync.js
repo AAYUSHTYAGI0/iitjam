@@ -455,8 +455,22 @@
     }
   }
 
+  let lastInitialRetryAt = 0;
+
   function schedulePush(immediate) {
-    if (!currentUser || !initialMergeDone) return;
+    if (!currentUser) return;
+    if (!initialMergeDone) {
+      if (!navigator.onLine) {
+        setStatus('offline', '');
+        return;
+      }
+      const now = Date.now();
+      if (!isInitialSyncing && now - lastInitialRetryAt > 8000) {
+        lastInitialRetryAt = now;
+        initialSyncForUser(currentUser, true);
+      }
+      return;
+    }
     hasPendingLocalPush = true;
     clearTimeout(pushTimer);
     if (!navigator.onLine) {
