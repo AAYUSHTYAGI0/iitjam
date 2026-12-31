@@ -1,5 +1,5 @@
-/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v6) */
-const CACHE_NAME = 'bioprep-jam-v6';
+/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v7) */
+const CACHE_NAME = 'bioprep-jam-v7';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -83,7 +83,7 @@ self.addEventListener('fetch', (event) => {
             caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
           }
           return res;
-        }).catch(() => cached);
+        }).catch(() => cached || new Response('Offline', { status: 503, statusText: 'Offline' }));
       })
     );
     return;

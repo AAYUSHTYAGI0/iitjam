@@ -135,16 +135,46 @@ function updateCloudBanner() {
   }
 }
 
+let cloudWaitTimer = null;
 function openCloudSheet() {
   if (window.__bioCloud && typeof window.__bioCloud.refreshUI === 'function') {
+    clearTimeout(cloudWaitTimer);
     window.__bioCloud.refreshUI();
+  } else {
+    const box = document.getElementById('cloud-status-box');
+    const sum = getLocalProgressSummary();
+    if (box) {
+      if (!navigator.onLine) {
+        box.innerHTML =
+          `<strong>Offline — Local Phone Mode</strong><br/>` +
+          `Reconnect to sign in or sync. Your <strong>${sum.solved} solved</strong> questions are safely saved on this phone.`;
+      } else {
+        box.textContent = 'Connecting to Cloud Sync…';
+        clearTimeout(cloudWaitTimer);
+        cloudWaitTimer = setTimeout(() => {
+          if (!window.__bioCloud) {
+            const b = document.getElementById('cloud-status-box');
+            if (b) {
+              b.innerHTML =
+                `<strong>Could not reach Cloud Sync right now</strong><br/>` +
+                `Refresh the page when online to retry. Your <strong>${sum.solved} solved</strong> questions remain safe on this phone.`;
+            }
+          }
+        }, 6000);
+      }
+    }
   }
   document.getElementById('cloud-sheet').classList.remove('hidden');
 }
 function closeCloudSheet() { document.getElementById('cloud-sheet').classList.add('hidden'); }
 function handleGoogleSignIn() {
-  if (window.__bioCloud && typeof window.__bioCloud.signIn === 'function') window.__bioCloud.signIn();
-  else showToast('Cloud sync loading — try again in a second');
+  if (window.__bioCloud && typeof window.__bioCloud.signIn === 'function') {
+    window.__bioCloud.signIn();
+  } else if (!navigator.onLine) {
+    showToast("You're offline — reconnect to sign in with Google");
+  } else {
+    showToast('Cloud sync still loading — refresh if this persists');
+  }
 }
 function handleGoogleSignOut() {
   if (window.__bioCloud && typeof window.__bioCloud.signOut === 'function') window.__bioCloud.signOut();

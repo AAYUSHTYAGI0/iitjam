@@ -634,7 +634,7 @@
       </div>
 
       <div id="pyq-submit-confirm" class="confirm-box hidden" style="background:var(--warning-soft);color:var(--foreground);border:1px solid var(--warning);margin:0 0 12px">
-        <div style="min-width:0;flex:1">
+        <div style="min-width:0;flex:1 1 200px">
           <strong>Submit ${escHtml(s.label)}?</strong>
           <div id="pyq-submit-summary" style="font-size:0.78rem;color:var(--muted-foreground);margin-top:2px"></div>
         </div>
