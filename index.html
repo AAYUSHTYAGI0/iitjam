@@ -10,7 +10,8 @@
   <meta name="apple-mobile-web-app-title" content="JAM BT Hub" />
   <title>BioPrep — IIT JAM 2027 BT Study Hub</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -36,6 +37,15 @@
   <div id="read-progress" class="read-progress"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- One-tap Service Worker Update Banner -->
+  <div id="sw-update-bar" class="sw-update-bar hidden" role="status" aria-live="polite">
+    <span><strong>Update ready</strong> — new papers &amp; improvements available.</span>
+    <div style="display:flex;gap:6px;flex-shrink:0">
+      <button type="button" class="mini-pill" onclick="dismissSwUpdate()">Later</button>
+      <button type="button" class="cloud-banner-cta" onclick="applySwUpdate()">Update Now</button>
+    </div>
+  </div>
+
   <!-- Top Header -->
   <header class="app-header">
     <div class="header-inner">
@@ -54,15 +64,18 @@
 
       <nav class="desktop-nav" aria-label="Primary navigation">
         <button id="dnav-home" class="desk-pill" onclick="navigate('home')">Home</button>
-        <button id="dnav-mcq" class="desk-pill" onclick="navigate('mcq')">MCQs</button>
-        <button id="dnav-mock" class="desk-pill" onclick="navigate('mock')">Mock</button>
-        <button id="dnav-review" class="desk-pill" onclick="navigate('review')">Review</button>
         <button id="dnav-notes" class="desk-pill" onclick="navigate('notes')">Notes</button>
-        <button id="dnav-analytics" class="desk-pill" onclick="navigate('analytics')">Stats</button>
-        <button id="dnav-strategy" class="desk-pill" onclick="navigate('strategy')">Plan</button>
+        <button id="dnav-mcq" class="desk-pill" onclick="navigate('mcq')">MCQs</button>
+        <button id="dnav-review" class="desk-pill" onclick="navigate('review')">Review</button>
+        <button id="dnav-pyqs" class="desk-pill" onclick="navigate('pyqs')">PYQs</button>
+        <button id="dnav-mock" class="desk-pill" onclick="navigate('mock')">Mock</button>
+        <button id="dnav-more" class="desk-pill" onclick="navigate('more')">More</button>
       </nav>
 
       <div class="header-right">
+        <button id="search-btn" class="icon-btn" onclick="openGlobalSearch()" aria-label="Search MCQs, notes, and PYQs" title="Global Search (Ctrl+K or /)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </button>
         <button id="sync-btn" class="sync-pill" onclick="openCloudSheet()" aria-label="Cloud sync and backup">
           <span id="sync-dot" class="sync-dot"></span>
           <span id="sync-label">Sync</span>
@@ -178,15 +191,15 @@
           <div class="quick-sub">Streak, pace &amp; weak topics</div>
         </button>
 
-        <button class="quick-tile" onclick="navigate('strategy')">
+        <button class="quick-tile" onclick="navigate('pyqs')">
           <div class="quick-tile-top">
             <span class="quick-ico" style="background:var(--warning-soft);color:var(--warning)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
             </span>
-            <span class="quick-count">7 Days</span>
+            <span id="qt-pyq-count" class="quick-count">20 yrs</span>
           </div>
-          <div class="quick-name">Study Plan</div>
-          <div class="quick-sub">Fast-track schedule</div>
+          <div class="quick-name">Practice PYQs</div>
+          <div class="quick-sub">Full MCQ · MSQ · NAT</div>
         </button>
       </div>
 
@@ -378,6 +391,16 @@
       </article>
     </section>
 
+    <!-- ==================== MORE HUB VIEW ==================== -->
+    <section id="view-more" class="view-section hidden">
+      <div id="more-view-host"></div>
+    </section>
+
+    <!-- ==================== 20-YEAR PRACTICE PYQS VIEW ==================== -->
+    <section id="view-pyqs" class="view-section hidden">
+      <div id="pyq-view-host"></div>
+    </section>
+
     <!-- ==================== MOCK TEST SIMULATOR VIEW ==================== -->
     <section id="view-mock" class="view-section hidden">
       <div id="mock-view-host"></div>
@@ -455,28 +478,28 @@
     <button id="dock-next" class="dock-btn primary" onclick="stepQuestion(1)">Next →</button>
   </div>
 
-  <!-- Mobile Bottom Navigation Bar -->
+  <!-- Mobile Bottom Navigation Bar: Home · Notes · MCQs · Review · More -->
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button id="bnav-home" class="bnav-item" onclick="navigate('home')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Home</span>
     </button>
+    <button id="bnav-notes" class="bnav-item" onclick="navigate('notes')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      <span>Notes</span>
+    </button>
     <button id="bnav-mcq" class="bnav-item" onclick="navigate('mcq')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
       <span>MCQs</span>
-    </button>
-    <button id="bnav-mock" class="bnav-item" onclick="navigate('mock')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
-      <span>Mock</span>
     </button>
     <button id="bnav-review" class="bnav-item" onclick="navigate('review')">
       <span id="bnav-review-badge" class="bnav-badge hidden">0</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 9 4 4M13 9l-4 4"/></svg>
       <span>Review</span>
     </button>
-    <button id="bnav-notes" class="bnav-item" onclick="navigate('notes')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-      <span>Notes</span>
+    <button id="bnav-more" class="bnav-item" onclick="navigate('more')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>More</span>
     </button>
   </nav>
 
@@ -571,7 +594,7 @@
           <button class="btn-soft" style="min-height:44px;color:var(--error);background:var(--error-soft)" onclick="handleGoogleSignOut()">Sign Out</button>
         </div>
         <div class="cloud-hint">
-          Auto-syncs quietly in the background on every answer, star, and revision. Works offline too — signing out keeps your copy on this phone.
+          Auto-syncs solved Qs, stars, revisions, streaks, daily goals, fixed mistakes, mock &amp; PYQ history across all your devices. Works offline too.
         </div>
       </div>
 
@@ -588,12 +611,12 @@
     </div>
   </div>
 
-  <!-- Mock Exam Palette Bottom Sheet -->
+  <!-- Mock / PYQ Exam Palette Bottom Sheet -->
   <div id="mock-palette-sheet" class="sheet-backdrop hidden" onclick="if(event.target===this) closeMockPalette()">
     <div class="sheet-panel">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
-        <h3 class="sheet-title">Mock Exam Palette</h3>
+        <h3 class="sheet-title">Exam Palette</h3>
         <button class="mini-pill" onclick="closeMockPalette()">Close</button>
       </div>
       <div id="mock-palette-sheet-grid" class="mock-dot-grid"></div>
@@ -605,9 +628,99 @@
     </div>
   </div>
 
-<script defer src="./js/data.js"></script>
+  <!-- Native Modal Dialog: Global Instant Search (⌘K / /) -->
+  <dialog id="search-dialog" class="app-dialog search-dialog" closedby="any" aria-labelledby="search-dialog-title">
+    <div class="dlg-head">
+      <h1 id="search-dialog-title" class="dlg-title">Search Study Hub</h1>
+      <form method="dialog"><button class="mini-pill" aria-label="Close search">Esc</button></form>
+    </div>
+    <input id="global-search-input" class="ctrl-input srch-input" type="search" autofocus placeholder="Search MCQs, Notes, PYQs (e.g. ELISA, GPCR, BLOSUM)…" oninput="onGlobalSearchInput(this.value)" />
+    <div class="srch-tabs">
+      <button type="button" class="prio-pill srch-tab active" data-sf="all" onclick="setGlobalSearchFilter('all')">All</button>
+      <button type="button" class="prio-pill srch-tab" data-sf="mcq" onclick="setGlobalSearchFilter('mcq')">MCQs</button>
+      <button type="button" class="prio-pill srch-tab" data-sf="notes" onclick="setGlobalSearchFilter('notes')">Notes</button>
+      <button type="button" class="prio-pill srch-tab" data-sf="pyq" onclick="setGlobalSearchFilter('pyq')">Loaded PYQs</button>
+    </div>
+    <div id="search-results-host" class="srch-results"></div>
+  </dialog>
+
+  <!-- Native Modal Dialog: TCS iON-Style Scientific Calculator -->
+  <dialog id="calc-dialog" class="app-dialog calc-dialog" closedby="any" aria-labelledby="calc-dialog-title">
+    <div class="dlg-head">
+      <h1 id="calc-dialog-title" class="dlg-title">Scientific Calculator</h1>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span id="calc-mem-flag" class="tag tag-num hidden">M</span>
+        <form method="dialog"><button class="mini-pill" aria-label="Close calculator">Close</button></form>
+      </div>
+    </div>
+    <div class="calc-screen">
+      <div id="calc-expr" class="calc-expr tabular-nums">&nbsp;</div>
+      <div id="calc-display" class="calc-val tabular-nums">0</div>
+    </div>
+    <div class="calc-grid">
+      <button type="button" id="calc-angle-btn" class="calc-key fn" onclick="calcPress('DEG')">DEG</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('MC')">MC</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('MR')">MR</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('M+')">M+</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('M-')">M−</button>
+
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:sin')">sin</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:cos')">cos</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:tan')">tan</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:ln')">ln</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:log')">log</button>
+
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:asin')">sin⁻¹</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:acos')">cos⁻¹</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:atan')">tan⁻¹</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:exp')">eˣ</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:pow10')">10ˣ</button>
+
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:sqrt')">√</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:sq')">x²</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('^')">xʸ</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('(')">(</button>
+      <button type="button" class="calc-key fn" onclick="calcPress(')')">)</button>
+
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:inv')">1/x</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('!')">n!</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('π')">π</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('e')">e</button>
+      <button type="button" class="calc-key danger" onclick="calcPress('C')">C</button>
+
+      <button type="button" class="calc-key num" onclick="calcPress('7')">7</button>
+      <button type="button" class="calc-key num" onclick="calcPress('8')">8</button>
+      <button type="button" class="calc-key num" onclick="calcPress('9')">9</button>
+      <button type="button" class="calc-key op" onclick="calcPress('÷')">÷</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('BACK')">⌫</button>
+
+      <button type="button" class="calc-key num" onclick="calcPress('4')">4</button>
+      <button type="button" class="calc-key num" onclick="calcPress('5')">5</button>
+      <button type="button" class="calc-key num" onclick="calcPress('6')">6</button>
+      <button type="button" class="calc-key op" onclick="calcPress('×')">×</button>
+      <button type="button" class="calc-key fn" onclick="calcPress('fn:abs')">|x|</button>
+
+      <button type="button" class="calc-key num" onclick="calcPress('1')">1</button>
+      <button type="button" class="calc-key num" onclick="calcPress('2')">2</button>
+      <button type="button" class="calc-key num" onclick="calcPress('3')">3</button>
+      <button type="button" class="calc-key op" onclick="calcPress('-')">−</button>
+      <button type="button" class="calc-key eq span-r2" onclick="calcPress('=')">=</button>
+
+      <button type="button" class="calc-key num span2" onclick="calcPress('0')">0</button>
+      <button type="button" class="calc-key num" onclick="calcPress('.')">.</button>
+      <button type="button" class="calc-key op" onclick="calcPress('+')">+</button>
+    </div>
+    <button type="button" class="btn-soft" style="width:100%;min-height:40px;margin-top:8px;color:var(--primary);font-weight:700" onclick="calcUseForNat()">Copy / Use Value in NAT Box</button>
+  </dialog>
+
+<script defer src="./js/chapters.js"></script>
+<script defer src="./js/data-bank.js"></script>
+<script defer src="./js/pyq-index.js"></script>
 <script defer src="./js/app.js"></script>
+<script defer src="./js/calc.js"></script>
+<script defer src="./js/search.js"></script>
 <script defer src="./js/mock.js"></script>
+<script defer src="./js/pyqs.js"></script>
 <script defer src="./js/insights.js"></script>
 <script type="module" src="./js/sync.js"></script>
 </body>

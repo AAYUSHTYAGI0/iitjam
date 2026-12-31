@@ -1,25 +1,42 @@
-/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker */
-const CACHE_NAME = 'bioprep-jam-v4';
+/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v5) */
+const CACHE_NAME = 'bioprep-jam-v5';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './css/styles.css',
-  './js/data.js',
+  './js/chapters.js',
+  './js/data-bank.js',
+  './js/data-notes.js',
+  './js/pyq-index.js',
   './js/app.js',
+  './js/calc.js',
+  './js/search.js',
   './js/mock.js',
+  './js/pyqs.js',
   './js/insights.js',
   './js/sync.js',
+  './js/pyqs/bt-2026.js',
+  './js/pyqs/bt-2025.js',
+  './js/pyqs/bt-2024.js',
+  './js/pyqs/bt-2023.js',
+  './js/pyqs/bt-2022.js',
+  './js/pyqs/bt-2018.js',
+  './js/pyqs/bt-2016.js',
   './manifest.webmanifest',
-  './icon.svg'
+  './icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-512-maskable.png',
+  './icons/apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_ASSETS))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
+      .catch(() => {})
   );
+  // Wait for explicit SKIP_WAITING from the one-tap Update Now banner
 });
 
 self.addEventListener('activate', (event) => {
@@ -71,7 +88,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin app shell: network-first so updates arrive immediately, offline fallback from cache
+  // Same-origin app shell & lazy JS data chunks: network-first, offline fallback from cache
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)

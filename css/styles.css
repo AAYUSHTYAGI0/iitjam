@@ -1807,3 +1807,178 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px; margin-bottom: 12px;
 }
+
+/* ==================== SW UPDATE BANNER ==================== */
+.sw-update-bar {
+  position: sticky; top: 0; z-index: 90;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px;
+  background: var(--primary-soft); color: var(--foreground);
+  border-bottom: 1px solid var(--primary);
+  font-size: 0.82rem;
+}
+
+/* ==================== MORE HUB ==================== */
+.more-featured-grid {
+  display: grid; grid-template-columns: 1fr; gap: 12px; margin: 14px 0 16px;
+}
+@media (min-width: 640px) {
+  .more-featured-grid { grid-template-columns: 1fr 1fr; }
+}
+.more-hero-card { text-align: left; }
+.more-tool-list {
+  display: grid; gap: 8px;
+}
+.more-tool-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 13px 14px; border-radius: 15px; text-align: left;
+  background: var(--card); border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-sm); cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.more-tool-row:hover { border-color: var(--primary); transform: translateY(-1px); }
+.more-tool-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.more-tool-text strong { font-size: 0.9rem; color: var(--foreground); }
+.more-tool-text span { font-size: 0.76rem; color: var(--muted-foreground); }
+.more-chev { color: var(--muted-foreground); font-weight: 700; flex-shrink: 0; }
+
+/* ==================== 20-YEAR PYQ ARCHIVE ==================== */
+.pyq-list { display: grid; gap: 10px; margin-top: 12px; }
+.pyq-card {
+  background: var(--card); border: 1px solid var(--card-border);
+  border-radius: 16px; padding: 14px 15px; box-shadow: var(--shadow-sm);
+  display: grid; gap: 8px;
+}
+.pyq-card.is-ready { border-left: 3px solid var(--success); }
+.pyq-card.is-archive { background: var(--sidebar); }
+.pyq-card-top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.pyq-year-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pyq-year { font-family: 'Fraunces', serif; font-size: 1.12rem; font-weight: 700; color: var(--foreground); }
+.pyq-sub { font-size: 0.79rem; color: var(--muted-foreground); margin-top: 2px; }
+.pyq-stats {
+  display: flex; flex-wrap: wrap; gap: 6px 12px;
+  font-size: 0.78rem; color: var(--foreground);
+  padding: 7px 10px; border-radius: 10px; background: var(--content);
+}
+.pyq-note { font-size: 0.76rem; color: var(--muted-foreground); line-height: 1.45; }
+.pyq-links { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.sec-jump-bar {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px;
+}
+
+/* ==================== MSQ & NAT EXAM CONTROLS ==================== */
+.tag-msq { background: var(--accent-soft) !important; color: var(--accent) !important; font-weight: 800; }
+.tag-nat { background: var(--ch3-soft) !important; color: var(--chart-3) !important; font-weight: 800; }
+.msq-hint {
+  font-size: 0.78rem; color: var(--accent); background: var(--accent-soft);
+  padding: 8px 11px; border-radius: 10px; margin-bottom: 10px; line-height: 1.4;
+}
+.opt-check {
+  width: 20px; height: 20px; flex-shrink: 0; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.8px solid var(--border); font-size: 0.78rem; font-weight: 900;
+  color: var(--primary-foreground); background: var(--card);
+}
+.mock-opt-sel .opt-check { background: var(--primary); border-color: var(--primary); }
+.nat-box {
+  background: var(--sidebar); border: 1px solid var(--card-border);
+  border-radius: 14px; padding: 14px; margin-top: 8px;
+}
+.nat-input {
+  width: 100%; min-height: 46px; padding: 8px 14px; margin-top: 6px;
+  border-radius: 12px; border: 1.5px solid var(--border);
+  background: var(--card); color: var(--foreground);
+  font-family: 'JetBrains Mono', monospace; font-size: 1.15rem; font-weight: 600;
+}
+.nat-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.nat-keypad {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; max-width: 340px;
+}
+.nat-key {
+  min-height: 44px; border-radius: 11px; font-size: 0.98rem; font-weight: 700;
+  background: var(--card); color: var(--foreground); border: 1px solid var(--border);
+  cursor: pointer;
+}
+.nat-key:active { background: var(--primary-soft); border-color: var(--primary); }
+.nat-key.span2 { grid-column: span 2; }
+
+/* ==================== NATIVE MODAL DIALOGS (Search & Calculator) ==================== */
+dialog.app-dialog {
+  width: min(94vw, 560px); max-height: 86vh;
+  padding: 16px; border: 1px solid var(--border); border-radius: 20px;
+  background: var(--elevated); color: var(--foreground);
+  box-shadow: var(--shadow-lg);
+  overflow: auto;
+  margin: auto;
+}
+dialog.app-dialog.calc-dialog { width: min(94vw, 370px); }
+dialog.app-dialog:modal { overscroll-behavior: contain; }
+dialog.app-dialog::backdrop {
+  background: rgba(20, 18, 15, 0.5);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.dlg-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;
+}
+.dlg-title {
+  font-family: 'Fraunces', serif; font-size: 1.12rem; font-weight: 700; margin: 0;
+}
+
+/* Global Search */
+.srch-input { width: 100%; min-height: 44px; font-size: 0.94rem; }
+.srch-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.srch-results { display: grid; gap: 7px; max-height: 52vh; overflow-y: auto; }
+.srch-meta { font-size: 0.74rem; color: var(--muted-foreground); padding: 2px 2px 4px; }
+.srch-empty { padding: 22px 10px; text-align: center; font-size: 0.85rem; color: var(--muted-foreground); line-height: 1.5; }
+.srch-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+.srch-row {
+  display: grid; gap: 4px; width: 100%; padding: 10px 12px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--card-border); background: var(--sidebar);
+  cursor: pointer; color: var(--foreground);
+}
+.srch-row:hover { border-color: var(--primary); background: var(--card); }
+.srch-row-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.srch-row-title { font-size: 0.88rem; font-weight: 700; color: var(--foreground); }
+.srch-row-sub { font-size: 0.78rem; color: var(--muted-foreground); line-height: 1.4; }
+.srch-hl { background: var(--accent-soft); color: var(--foreground); border-radius: 3px; padding: 0 2px; }
+
+/* Scientific Calculator */
+.calc-screen {
+  background: var(--sidebar); border: 1px solid var(--border); border-radius: 14px;
+  padding: 10px 12px; margin-bottom: 10px; text-align: right; min-height: 66px;
+}
+.calc-expr {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; color: var(--muted-foreground);
+  min-height: 1.2em; overflow-x: auto; white-space: nowrap;
+}
+.calc-val {
+  font-family: 'JetBrains Mono', monospace; font-size: 1.48rem; font-weight: 700;
+  color: var(--foreground); overflow-x: auto; white-space: nowrap; margin-top: 2px;
+}
+.calc-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+}
+.calc-key {
+  min-height: 40px; border-radius: 10px; font-size: 0.82rem; font-weight: 700;
+  border: 1px solid var(--border); cursor: pointer;
+  background: var(--card); color: var(--foreground);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+.calc-key:active { transform: scale(0.96); }
+.calc-key.fn { background: var(--content); color: var(--foreground); font-size: 0.75rem; }
+.calc-key.num { background: var(--card); font-size: 0.94rem; }
+.calc-key.op { background: var(--primary-soft); color: var(--primary); font-size: 1rem; border-color: transparent; }
+.calc-key.danger { background: var(--error-soft); color: var(--error); border-color: transparent; }
+.calc-key.eq { background: var(--primary); color: var(--primary-foreground); font-size: 1.15rem; border-color: transparent; }
+.calc-key.span2 { grid-column: span 2; }
+.calc-key.span-r2 { grid-row: span 2; min-height: 86px; }
+
+/* Ensure mobile quiz card clears the fixed bottom prev/next dock cleanly */
+@media (max-width: 899px) {
+  .mcq-quiz-spacer { height: 92px; }
+  .q-card { margin-bottom: 12px; }
+}

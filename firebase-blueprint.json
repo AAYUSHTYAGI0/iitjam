@@ -2,7 +2,7 @@
   "entities": {
     "UserProgress": {
       "title": "User Study Progress",
-      "description": "Compact, single-owner IIT JAM 2027 BT study progress for one authenticated learner. Encodes per-chapter answers and bookmarks as fixed-length validated strings matching BANK question counts, keeping documents under 2 KB and leaving browser localStorage untouched as offline fallback.",
+      "description": "Compact, single-owner IIT JAM 2027 BT study progress for one authenticated learner. Encodes per-chapter answers and bookmarks as fixed-length validated strings matching BANK question counts, plus optional compact JSON-encoded study extras (streaks, daily goal, font scale, fixed mistakes, mock & PYQ summaries) capped well below 60 KB while keeping localStorage as offline fallback.",
       "type": "object",
       "properties": {
         "uid": {
@@ -74,6 +74,38 @@
         "lastAction": {
           "type": "object",
           "description": "Last study action for Continue Studying bar ({ type: 'mcq'|'notes', chId })."
+        },
+        "dailyGoal": {
+          "type": "integer",
+          "description": "Optional daily MCQ target (5 <= v <= 200)."
+        },
+        "noteFontScale": {
+          "type": "number",
+          "description": "Optional notes font scale factor (0.9 <= v <= 1.26)."
+        },
+        "extrasUpdatedAt": {
+          "type": "integer",
+          "description": "Optional epoch-ms timestamp (0 <= v <= 4102444800000) of latest extras update."
+        },
+        "dailyLog": {
+          "type": "string",
+          "description": "Optional compact JSON object mapping YYYY-MM-DD to solved MCQ counts.",
+          "maxLength": 8000
+        },
+        "mistakeFixed": {
+          "type": "string",
+          "description": "Optional compact JSON object marking fixed mistakes ('<chId>:<idx>': true).",
+          "maxLength": 8000
+        },
+        "mockHistory": {
+          "type": "string",
+          "description": "Optional compact JSON array of up to 20 mock test summary scorecards.",
+          "maxLength": 16000
+        },
+        "pyqHistory": {
+          "type": "string",
+          "description": "Optional compact JSON array of up to 20 PYQ paper summary scorecards.",
+          "maxLength": 16000
         },
         "migratedFromLocalAt": {
           "type": "timestamp",

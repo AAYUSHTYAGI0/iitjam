@@ -179,6 +179,97 @@
     return out;
   }
 
+  function compactJson(obj, maxBytes) {
+    try {
+      const s = JSON.stringify(obj);
+      return s.length <= maxBytes ? s : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function sanitizeDailyLog(raw) {
+    const out = {};
+    let obj = raw;
+    if (typeof raw === 'string') {
+      try { obj = JSON.parse(raw); } catch (_) { return out; }
+    }
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).sort().slice(-180).forEach(k => {
+      const v = obj[k];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        out[k] = Math.min(2000, Math.floor(v));
+      }
+    });
+    return out;
+  }
+
+  function sanitizeMistakeFixed(raw) {
+    const out = {};
+    let obj = raw;
+    if (typeof raw === 'string') {
+      try { obj = JSON.parse(raw); } catch (_) { return out; }
+    }
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).slice(0, 350).forEach(k => {
+      if (obj[k] && /^[a-z_]+:\d{1,2}$/.test(k)) out[k] = true;
+    });
+    return out;
+  }
+
+  function sanitizeHistoryList(raw, isPyq) {
+    let arr = raw;
+    if (typeof raw === 'string') {
+      try { arr = JSON.parse(raw); } catch (_) { return []; }
+    }
+    if (!Array.isArray(arr)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of arr) {
+      if (!item || typeof item !== 'object' || !item.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      const clean = {
+        id: String(item.id).slice(0, 48),
+        label: String(item.label || '').slice(0, 80),
+        date: String(item.date || '').slice(0, 32),
+        total: Number(item.total) || 0,
+        attempted: Number(item.attempted) || 0,
+        correct: Number(item.correct) || 0,
+        wrong: Number(item.wrong) || 0,
+        skipped: Number(item.skipped) || 0,
+        score: Number(item.score) || 0,
+        maxMarks: Number(item.maxMarks) || 0,
+        gained: Number(item.gained) || 0,
+        lost: Number(item.lost) || 0,
+        acc: Number(item.acc) || 0,
+        timeSec: Number(item.timeSec) || 0
+      };
+      if (isPyq) {
+        clean.year = Number(item.year) || 0;
+        clean.host = String(item.host || '').slice(0, 40);
+        if (item.perSec && typeof item.perSec === 'object') clean.perSec = item.perSec;
+        if (item.mtaCnt) clean.mtaCnt = Number(item.mtaCnt) || 0;
+      } else {
+        clean.useNegative = !!item.useNegative;
+        if (item.perCh && typeof item.perCh === 'object') clean.perCh = item.perCh;
+      }
+      out.push(clean);
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
+
+  function compactHistoryStr(list, isPyq, maxLen) {
+    const clean = sanitizeHistoryList(list, isPyq);
+    let cap = clean.length;
+    while (cap > 0) {
+      const s = compactJson(clean.slice(0, cap), maxLen);
+      if (s !== null) return s;
+      cap--;
+    }
+    return '[]';
+  }
+
   function buildPayload(user, isFirstLocalMigration) {
     const payload = {
       uid: user.uid,
@@ -198,6 +289,20 @@
     if (CH_IDS.includes(state.notesChapter)) payload.notesChapter = state.notesChapter;
     if (state.lastAction && ['mcq', 'notes'].includes(state.lastAction.type) && CH_IDS.includes(state.lastAction.chId)) {
       payload.lastAction = { type: state.lastAction.type, chId: state.lastAction.chId };
+    }
+    if (typeof extras !== 'undefined' && extras) {
+      const goal = Math.round(Number(extras.dailyGoal));
+      if (Number.isFinite(goal) && goal >= 5 && goal <= 200) payload.dailyGoal = goal;
+      const fs = Math.round((Number(extras.noteFontScale) || 1) * 100) / 100;
+      if (Number.isFinite(fs) && fs >= 0.9 && fs <= 1.26) payload.noteFontScale = fs;
+      const eu = Number(extras.extrasUpdatedAt);
+      if (Number.isFinite(eu) && eu >= 0 && eu <= MAX_EPOCH) payload.extrasUpdatedAt = Math.floor(eu);
+      const dlStr = compactJson(sanitizeDailyLog(extras.dailyLog), 8000);
+      if (dlStr !== null) payload.dailyLog = dlStr;
+      const mfStr = compactJson(sanitizeMistakeFixed(extras.mistakeFixed), 8000);
+      if (mfStr !== null) payload.mistakeFixed = mfStr;
+      payload.mockHistory = compactHistoryStr(extras.mockHistory, false, 16000);
+      payload.pyqHistory = compactHistoryStr(extras.pyqHistory, true, 16000);
     }
     if (existingMigratedAt) {
       payload.migratedFromLocalAt = existingMigratedAt;
@@ -291,6 +396,67 @@
     if (CH_IDS.includes(cloud.mcqChapter) && !localHadMore) merged.mcqChapter = cloud.mcqChapter;
     if (CH_IDS.includes(cloud.notesChapter) && !localHadMore) merged.notesChapter = cloud.notesChapter;
     if (['all', 'high', 'med'].includes(cloud.notesPriority) && !localHadMore) merged.notesPriority = cloud.notesPriority;
+
+    // Merge extras (streaks, dailyGoal, noteFontScale, mistakeFixed, mock/PYQ history)
+    if (typeof extras !== 'undefined' && extras) {
+      const lLog = sanitizeDailyLog(extras.dailyLog);
+      const cLog = sanitizeDailyLog(cloud.dailyLog);
+      const mLog = { ...cLog };
+      Object.keys(lLog).forEach(k => {
+        if ((lLog[k] || 0) > (mLog[k] || 0)) {
+          mLog[k] = lLog[k];
+          if (unionFlags) localHadMore = true;
+        }
+      });
+
+      const lFix = sanitizeMistakeFixed(extras.mistakeFixed);
+      const cFix = sanitizeMistakeFixed(cloud.mistakeFixed);
+      const mFix = unionFlags ? { ...cFix, ...lFix } : { ...cFix };
+      if (unionFlags) {
+        Object.keys(lFix).forEach(k => { if (lFix[k] && !cFix[k]) localHadMore = true; });
+      }
+
+      const mergeHist = (localArr, cloudArr, isPyq) => {
+        const map = new Map();
+        const localRich = Array.isArray(localArr) ? localArr : [];
+        const cloudClean = sanitizeHistoryList(cloudArr, isPyq);
+        cloudClean.forEach(item => map.set(item.id, item));
+        localRich.forEach(item => {
+          if (!item || !item.id) return;
+          if (!map.has(item.id)) {
+            if (unionFlags) localHadMore = true;
+            map.set(item.id, item);
+          } else if (item.questions || item.responses) {
+            // Prefer local richer scorecard copy if present
+            map.set(item.id, item);
+          }
+        });
+        return Array.from(map.values())
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+          .slice(0, 20);
+      };
+
+      const lTs = Number(extras.extrasUpdatedAt) || 0;
+      const cTs = Number(cloud.extrasUpdatedAt) || 0;
+      const useLocalPref = lTs >= cTs;
+      const mGoal = useLocalPref
+        ? (Number(extras.dailyGoal) || Number(cloud.dailyGoal) || 25)
+        : (Number(cloud.dailyGoal) || Number(extras.dailyGoal) || 25);
+      const mScale = useLocalPref
+        ? (Number(extras.noteFontScale) || Number(cloud.noteFontScale) || 1)
+        : (Number(cloud.noteFontScale) || Number(extras.noteFontScale) || 1);
+
+      merged.extras = {
+        dailyLog: mLog,
+        mistakeFixed: mFix,
+        mockHistory: mergeHist(extras.mockHistory, cloud.mockHistory, false),
+        pyqHistory: mergeHist(extras.pyqHistory, cloud.pyqHistory, true),
+        dailyGoal: Math.min(200, Math.max(5, Math.round(mGoal))),
+        noteFontScale: Math.min(1.26, Math.max(0.9, Math.round(mScale * 100) / 100)),
+        extrasUpdatedAt: Math.max(lTs, cTs)
+      };
+    }
+
     return { merged, localHadMore };
   }
 
@@ -304,6 +470,17 @@
     if (merged.mcqChapter && !state.lastAction) state.mcqChapter = merged.mcqChapter;
     if (Number.isInteger(state.chapterPos[state.mcqChapter]) && state.view !== 'mcq') {
       state.currentIdx = state.chapterPos[state.mcqChapter];
+    }
+    if (merged.extras && typeof extras !== 'undefined' && extras) {
+      extras.dailyLog = merged.extras.dailyLog;
+      extras.mistakeFixed = merged.extras.mistakeFixed;
+      extras.mockHistory = merged.extras.mockHistory;
+      extras.pyqHistory = merged.extras.pyqHistory;
+      extras.dailyGoal = merged.extras.dailyGoal;
+      extras.noteFontScale = merged.extras.noteFontScale;
+      extras.extrasUpdatedAt = merged.extras.extrasUpdatedAt;
+      if (typeof saveExtras === 'function') saveExtras({ localOnly: true, keepTs: true });
+      if (typeof applyNoteFontScale === 'function') applyNoteFontScale();
     }
     saveState({ localOnly: true });
     refreshActiveView();

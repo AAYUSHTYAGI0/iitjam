@@ -16,6 +16,13 @@ rules_version = '2';
 //     - mcqChapter: string (optional, valid chapter ID)
 //     - notesChapter: string (optional, valid chapter ID)
 //     - lastAction: map (optional, exact keys ['type','chId']; type in ['mcq','notes']; valid chapter ID)
+//     - dailyGoal: int (optional, 5..200)
+//     - noteFontScale: number (optional, int or float, 0.9..1.26)
+//     - extrasUpdatedAt: int (optional, 0..4102444800000)
+//     - dailyLog: string (optional, JSON object of YYYY-MM-DD -> count, size <= 8000)
+//     - mistakeFixed: string (optional, JSON object of fixed mistake keys, size <= 8000)
+//     - mockHistory: string (optional, compact JSON array of up to 20 mock scorecards, size <= 16000)
+//     - pyqHistory: string (optional, compact JSON array of up to 20 PYQ scorecards, size <= 16000)
 //     - migratedFromLocalAt: timestamp (optional, set-once == request.time, immutable once set)
 //     - updatedAt: timestamp (required, == request.time)
 //
@@ -84,13 +91,27 @@ service cloud.firestore {
         && okPos(m.get('bioinformatics', 0), 29);
     }
 
+    function okInt(v, mn, mx) {
+      return v is int && v >= mn && v <= mx;
+    }
+
+    function okNum(v, mn, mx) {
+      return v is number && v >= mn && v <= mx;
+    }
+
+    function okStr(v, mx) {
+      return v is string && v.size() <= mx;
+    }
+
     function validDoc(d, userId) {
       return d.uid == userId
         && d.keys().hasAll(['uid', 'schemaVersion', 'answers', 'bookmarks', 'revised', 'updatedAt'])
         && d.keys().hasOnly([
           'uid', 'displayName', 'schemaVersion', 'answers', 'bookmarks', 'revised',
           'resetAt', 'chapterUpdatedAt', 'chapterPos', 'notesPriority',
-          'mcqChapter', 'notesChapter', 'lastAction', 'migratedFromLocalAt', 'updatedAt'
+          'mcqChapter', 'notesChapter', 'lastAction', 'dailyGoal', 'noteFontScale',
+          'extrasUpdatedAt', 'dailyLog', 'mistakeFixed', 'mockHistory', 'pyqHistory',
+          'migratedFromLocalAt', 'updatedAt'
         ])
         && d.schemaVersion == 1
         && d.updatedAt == request.time
@@ -100,6 +121,13 @@ service cloud.firestore {
         && validCh(d.get('notesChapter', 'cell_biology'))
         && (!('lastAction' in d) || (d.lastAction is map && d.lastAction.size() == 2 && d.lastAction.get('type', '') in ['mcq', 'notes'] && validCh(d.lastAction.get('chId', ''))))
         && (!('migratedFromLocalAt' in d) || d.migratedFromLocalAt is timestamp)
+        && okInt(d.get('dailyGoal', 5), 5, 200)
+        && okNum(d.get('noteFontScale', 1), 0.9, 1.26)
+        && okEpoch(d.get('extrasUpdatedAt', 0))
+        && okStr(d.get('dailyLog', ''), 8000)
+        && okStr(d.get('mistakeFixed', ''), 8000)
+        && okStr(d.get('mockHistory', ''), 16000)
+        && okStr(d.get('pyqHistory', ''), 16000)
         && validAnswers(d.answers)
         && validBookmarks(d.bookmarks)
         && validRevised(d.revised)

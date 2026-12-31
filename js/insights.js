@@ -77,6 +77,11 @@
     if (qAna) {
       qAna.textContent = sum.streak > 0 ? `🔥 ${sum.streak}d` : `${sum.todaySolved} today`;
     }
+    const qPyq = document.getElementById('qt-pyq-count');
+    if (qPyq) {
+      const pn = (extras.pyqHistory || []).length;
+      qPyq.textContent = extras.pyqActive ? 'Resume' : (pn ? `${pn} done` : '20 yrs');
+    }
   };
 
   window.setDailyGoal = function(goal) {

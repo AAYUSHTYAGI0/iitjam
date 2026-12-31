@@ -50,8 +50,11 @@ const defaultExtras = () => ({
   dailyGoal: 25,
   mockHistory: [],
   mockActive: null,
+  pyqHistory: [],
+  pyqActive: null,
   mistakeFixed: {},
-  noteFontScale: 1
+  noteFontScale: 1,
+  extrasUpdatedAt: 0
 });
 let extras = loadExtras();
 function loadExtras() {
@@ -63,8 +66,13 @@ function loadExtras() {
     return defaultExtras();
   }
 }
-function saveExtras() {
+function saveExtras(opts) {
+  if (!(opts && opts.keepTs)) extras.extrasUpdatedAt = Date.now();
   try { localStorage.setItem(EXTRAS_KEY, JSON.stringify(extras)); } catch (_) {}
+  if (opts && opts.localOnly) return;
+  if (window.__bioCloud && typeof window.__bioCloud.schedulePush === 'function') {
+    window.__bioCloud.schedulePush(!!(opts && opts.immediate));
+  }
 }
 function recordDailySolved() {
   const d = new Date();
@@ -192,14 +200,45 @@ function importLocalBackup(input) {
         state.chapterUpdatedAt = state.chapterUpdatedAt || {};
         state.chapterUpdatedAt[id] = Date.now();
       });
+      if (incoming.chapterPos && typeof incoming.chapterPos === 'object') {
+        state.chapterPos = state.chapterPos || {};
+        CHAPTERS.forEach(ch => {
+          const v = incoming.chapterPos[ch.id];
+          if (Number.isInteger(v) && v >= 0 && v < ch.count) state.chapterPos[ch.id] = v;
+        });
+      }
       if (parsed && parsed.extras && typeof parsed.extras === 'object') {
-        if (parsed.extras.dailyLog) extras.dailyLog = { ...(extras.dailyLog || {}), ...parsed.extras.dailyLog };
-        if (parsed.extras.mistakeFixed) extras.mistakeFixed = { ...(extras.mistakeFixed || {}), ...parsed.extras.mistakeFixed };
-        if (Array.isArray(parsed.extras.mockHistory)) {
+        const ex = parsed.extras;
+        if (ex.dailyLog && typeof ex.dailyLog === 'object') {
+          extras.dailyLog = extras.dailyLog || {};
+          Object.keys(ex.dailyLog).forEach(k => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(ex.dailyLog[k])) {
+              extras.dailyLog[k] = Math.max(extras.dailyLog[k] || 0, Math.floor(ex.dailyLog[k]));
+            }
+          });
+        }
+        if (Number.isFinite(ex.dailyGoal) && ex.dailyGoal >= 5 && ex.dailyGoal <= 200) {
+          extras.dailyGoal = Math.round(ex.dailyGoal);
+        }
+        if (Number.isFinite(ex.noteFontScale) && ex.noteFontScale >= 0.9 && ex.noteFontScale <= 1.26) {
+          extras.noteFontScale = Math.round(ex.noteFontScale * 100) / 100;
+          applyNoteFontScale();
+        }
+        if (ex.mistakeFixed && typeof ex.mistakeFixed === 'object') {
+          extras.mistakeFixed = { ...(extras.mistakeFixed || {}), ...ex.mistakeFixed };
+        }
+        if (Array.isArray(ex.mockHistory)) {
           const seen = new Set((extras.mockHistory || []).map(x => x.id));
-          parsed.extras.mockHistory.forEach(x => { if (x && x.id && !seen.has(x.id)) extras.mockHistory.push(x); });
+          ex.mockHistory.forEach(x => { if (x && x.id && !seen.has(x.id)) extras.mockHistory.push(x); });
           extras.mockHistory.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
           extras.mockHistory = extras.mockHistory.slice(0, 20);
+        }
+        if (Array.isArray(ex.pyqHistory)) {
+          extras.pyqHistory = extras.pyqHistory || [];
+          const seenP = new Set(extras.pyqHistory.map(x => x.id));
+          ex.pyqHistory.forEach(x => { if (x && x.id && !seenP.has(x.id)) extras.pyqHistory.push(x); });
+          extras.pyqHistory.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          extras.pyqHistory = extras.pyqHistory.slice(0, 20);
         }
         saveExtras();
       }
@@ -221,7 +260,9 @@ function refreshActiveView() {
   if (state.view === 'home') renderHome();
   else if (state.view === 'mcq') renderMcqView();
   else if (state.view === 'notes') renderNotesView();
+  else if (state.view === 'more') renderMoreView();
   else if (state.view === 'mock' && typeof window.renderMockView === 'function') window.renderMockView();
+  else if (state.view === 'pyqs' && typeof window.renderPyqView === 'function') window.renderPyqView();
   else if (state.view === 'review' && typeof window.renderReviewView === 'function') window.renderReviewView();
   else if (state.view === 'analytics' && typeof window.renderAnalyticsView === 'function') window.renderAnalyticsView();
   if (typeof window.updateAppBadges === 'function') window.updateAppBadges();
@@ -291,7 +332,8 @@ function computeStats(chId) {
 }
 
 /* Real Hash Router & Navigation (Working Phone Back Button!) */
-const ALL_VIEWS = ['home', 'mcq', 'mock', 'review', 'notes', 'analytics', 'strategy'];
+const ALL_VIEWS = ['home', 'notes', 'mcq', 'review', 'more', 'mock', 'pyqs', 'analytics', 'strategy'];
+const MORE_SUBVIEWS = ['more', 'mock', 'pyqs', 'analytics', 'strategy'];
 
 function buildHashForView(viewName) {
   if (viewName === 'mcq') return `#mcq/${state.mcqChapter}`;
@@ -308,6 +350,113 @@ function parseRouteHash(hashStr) {
   if (!ALL_VIEWS.includes(head)) return null;
   const ch = parts[1];
   return { view: head, chId: (ch && CHAPTERS.some(c => c.id === ch)) ? ch : null };
+}
+
+function renderMoreView() {
+  const host = document.getElementById('more-view-host');
+  if (!host) return;
+  const sum = typeof window.getInsightsSummary === 'function' ? window.getInsightsSummary() : { streak: 0, todaySolved: 0 };
+  const mockCnt = (extras.mockHistory || []).length;
+  const pyqCnt = (extras.pyqHistory || []).length;
+  const readyPyqs = typeof PYQ_PAPERS !== 'undefined' ? PYQ_PAPERS.filter(p => p.mode === 'inapp').length : 7;
+  const pyqQs = typeof PYQ_PAPERS !== 'undefined' ? PYQ_PAPERS.reduce((a, p) => a + (p.mode === 'inapp' ? p.qCount : 0), 0) : 403;
+  const mockStatus = extras.mockActive ? 'Resume active test' : (mockCnt ? `${mockCnt} mock${mockCnt === 1 ? '' : 's'} completed` : 'MCQ · MSQ · NAT timed CBT');
+  const pyqStatus = extras.pyqActive ? `Resume JAM ${extras.pyqActive.year}` : `${readyPyqs} playable CBT (${pyqQs} Qs) · 20 yrs`;
+
+  host.innerHTML = `
+    <div class="mock-shell">
+      <div class="eyebrow">Practice &amp; Tools</div>
+      <h2 class="notes-h2" style="margin-top:2px">More Study Modes</h2>
+      <p class="notes-meta" style="margin-top:4px">Full CBT mocks, 20-year official PYQ archive, analytics, calculator, search, and cloud backup.</p>
+
+      <div class="more-featured-grid">
+        <button class="mode-card more-hero-card" onclick="navigate('mock')">
+          <div>
+            <div class="mode-head">
+              <span class="mode-icon teal">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+              </span>
+              <span class="mode-chip">${extras.mockActive ? 'Active' : 'Timed CBT'}</span>
+            </div>
+            <h3 class="mode-title" style="margin-top:12px">Mock Tests</h3>
+            <p class="mode-desc">${mockStatus}. Practice Quick Drill, Mini-Mock, Full Bio, or Mixed MCQ+MSQ+NAT with negative marking &amp; scientific calculator.</p>
+          </div>
+          <div class="mode-cta" style="color:var(--primary)"><span>Open Mock Simulator →</span></div>
+        </button>
+
+        <button class="mode-card more-hero-card" onclick="navigate('pyqs')">
+          <div>
+            <div class="mode-head">
+              <span class="mode-icon sage">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              </span>
+              <span class="mode-chip tabular-nums">${pyqCnt ? pyqCnt + ' done' : '2007–2026'}</span>
+            </div>
+            <h3 class="mode-title" style="margin-top:12px">Practice PYQs</h3>
+            <p class="mode-desc">${pyqStatus}. Syllabus-verified against official JAM 2027 BT syllabus — complete Sec A (MCQ), Sec B (MSQ) &amp; Sec C (NAT).</p>
+          </div>
+          <div class="mode-cta" style="color:var(--success)"><span>Browse 20-Year Papers →</span></div>
+        </button>
+      </div>
+
+      <div class="more-tool-list">
+        <button class="more-tool-row" onclick="navigate('analytics')">
+          <span class="quick-ico" style="background:var(--success-soft);color:var(--success)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Analytics &amp; Weak Topics</strong><span>${sum.streak > 0 ? `🔥 ${sum.streak}-day streak · ` : ''}${sum.todaySolved} solved today</span></div>
+          <span class="more-chev">→</span>
+        </button>
+
+        <button class="more-tool-row" onclick="navigate('strategy')">
+          <span class="quick-ico" style="background:var(--warning-soft);color:var(--warning)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>7-Day Study Plan &amp; PYQ Trends</strong><span>Fast-track schedule + removed topics</span></div>
+          <span class="more-chev">→</span>
+        </button>
+
+        <button class="more-tool-row" onclick="openGlobalSearch()">
+          <span class="quick-ico" style="background:var(--primary-soft);color:var(--primary)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Global Search</strong><span>Jump to any MCQ, Note section or PYQ (⌘K / /)</span></div>
+          <span class="more-chev">→</span>
+        </button>
+
+        <button class="more-tool-row" onclick="openCalcDialog()">
+          <span class="quick-ico" style="background:var(--accent-soft);color:var(--accent)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8" y2="11.01"/><line x1="12" y1="11" x2="12" y2="11.01"/><line x1="16" y1="11" x2="16" y2="11.01"/><line x1="8" y1="15" x2="8" y2="15.01"/><line x1="12" y1="15" x2="12" y2="15.01"/><line x1="16" y1="15" x2="16" y2="18"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Scientific Calculator</strong><span>TCS iON-style virtual calculator (logs, trig, powers)</span></div>
+          <span class="more-chev">→</span>
+        </button>
+
+        <button class="more-tool-row" onclick="openCloudSheet()">
+          <span class="quick-ico" style="background:var(--ch3-soft);color:var(--chart-3)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Cloud Sync &amp; JSON Backup</strong><span>Sync solved Qs, streaks, mocks &amp; PYQ history</span></div>
+          <span class="more-chev">→</span>
+        </button>
+
+        <button class="more-tool-row" onclick="toggleTheme()">
+          <span class="quick-ico" style="background:var(--content);color:var(--foreground)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Switch Reading Theme</strong><span>Daylight Paper / Night Study mode</span></div>
+          <span class="more-chev">⇄</span>
+        </button>
+
+        <button class="more-tool-row" onclick="checkForAppUpdate()">
+          <span class="quick-ico" style="background:var(--content);color:var(--muted-foreground)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          </span>
+          <div class="more-tool-text"><strong>Check for Offline App Update</strong><span>Offline cache &amp; Service Worker status</span></div>
+          <span class="more-chev">↻</span>
+        </button>
+      </div>
+    </div>`;
 }
 
 function navigate(viewName, opts) {
@@ -335,14 +484,20 @@ function navigate(viewName, opts) {
     if (dn) dn.classList.toggle('active', v === viewName);
   });
 
-  const bActive = ['home', 'mcq', 'mock', 'review', 'notes'].includes(viewName) ? viewName : 'home';
-  ['home', 'mcq', 'mock', 'review', 'notes'].forEach(v => {
+  const dMore = document.getElementById('dnav-more');
+  if (dMore) dMore.classList.toggle('active', viewName === 'more');
+
+  const bActive = MORE_SUBVIEWS.includes(viewName) ? 'more' : viewName;
+  ['home', 'notes', 'mcq', 'review', 'more'].forEach(v => {
     const bn = document.getElementById('bnav-' + v);
     if (bn) bn.classList.toggle('active', v === bActive);
   });
 
   if (prevView === 'mock' && viewName !== 'mock' && typeof window.stopMockTimerIfHidden === 'function') {
     window.stopMockTimerIfHidden();
+  }
+  if (prevView === 'pyqs' && viewName !== 'pyqs' && typeof window.stopPyqTimerIfHidden === 'function') {
+    window.stopPyqTimerIfHidden();
   }
 
   const dock = document.getElementById('quiz-dock');
@@ -357,7 +512,9 @@ function navigate(viewName, opts) {
   if (viewName === 'home') renderHome();
   else if (viewName === 'mcq') renderMcqView();
   else if (viewName === 'notes') renderNotesView();
+  else if (viewName === 'more') renderMoreView();
   else if (viewName === 'mock' && typeof window.renderMockView === 'function') window.renderMockView();
+  else if (viewName === 'pyqs' && typeof window.renderPyqView === 'function') window.renderPyqView();
   else if (viewName === 'review' && typeof window.renderReviewView === 'function') window.renderReviewView();
   else if (viewName === 'analytics' && typeof window.renderAnalyticsView === 'function') window.renderAnalyticsView();
   if (typeof window.updateAppBadges === 'function') window.updateAppBadges();
@@ -770,6 +927,7 @@ function selectOption(chId, origIdx, choiceIdx) {
   }
   state.lastAction = { type: 'mcq', chId };
   recordDailySolved();
+  try { navigator.vibrate && navigator.vibrate(choiceIdx === BANK[chId][origIdx][5] ? 10 : [18, 30, 18]); } catch (_) {}
   saveState({ immediate: true });
   if (typeof window.updateAppBadges === 'function') window.updateAppBadges();
   updateMcqMeta();
@@ -888,13 +1046,23 @@ function closeFilterSheet() { document.getElementById('filter-sheet').classList.
 function openPaletteSheet() { renderPalettes(); document.getElementById('palette-sheet').classList.remove('hidden'); }
 function closePaletteSheet() { document.getElementById('palette-sheet').classList.add('hidden'); }
 
-/* Notes View */
+/* Notes View (lazy-loads js/data-notes.js on demand, cached offline by sw.js) */
 function renderNotesView() {
   renderChapterTabs('notes-chapter-tabs', state.notesChapter, 'openChapterNotes');
   const ch = CHAPTERS.find(c => c.id === state.notesChapter);
   document.getElementById('notes-syllabus-tag').textContent = ch.syllabusRef;
   document.getElementById('notes-chapter-title').textContent = ch.name;
   const contentEl = document.getElementById('notes-content');
+  if (typeof NOTES_HTML === 'undefined' || !NOTES_HTML) {
+    contentEl.innerHTML = `<div class="empty-state"><div style="font-weight:700">Loading study notes…</div><div style="font-size:0.8rem;color:var(--muted-foreground)">Cached offline after first load.</div></div>`;
+    const loader = typeof window.ensureNotesLoaded === 'function' ? window.ensureNotesLoaded() : Promise.reject();
+    loader.then(() => {
+      if (state.view === 'notes') renderNotesView();
+    }).catch(() => {
+      contentEl.innerHTML = `<div class="empty-state"><div style="font-weight:700">Notes unavailable offline</div><div style="font-size:0.8rem;color:var(--muted-foreground)">Reconnect once to cache all 6 visual note chapters.</div></div>`;
+    });
+    return;
+  }
   contentEl.innerHTML = NOTES_HTML[ch.id];
   const secs = contentEl.querySelectorAll('.note-sec');
   let hi = 0, md = 0, lo = 0;
@@ -1027,9 +1195,21 @@ window.addEventListener('scroll', updateReadProgress, { passive: true });
 
 /* Keyboard shortcuts on desktop */
 document.addEventListener('keydown', (e) => {
+  const tag = ((e.target && e.target.tagName) || '').toUpperCase();
+  const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag);
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (typeof openGlobalSearch === 'function') openGlobalSearch();
+    return;
+  }
+  if (e.key === '/' && !inField && !document.querySelector('dialog[open]')) {
+    e.preventDefault();
+    if (typeof openGlobalSearch === 'function') openGlobalSearch();
+    return;
+  }
   if (e.key === 'Escape') { closeFilterSheet(); closePaletteSheet(); closeCloudSheet(); if (typeof closeMockPalette === 'function') closeMockPalette(); return; }
-  if (state.view !== 'mcq' || state.mcqLayout !== 'quiz') return;
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target.tagName || '').toUpperCase())) return;
+  if (state.view !== 'mcq' || state.mcqLayout !== 'quiz' || inField) return;
+  if (document.querySelector('dialog[open]')) return;
   if (!filteredIndices.length) return;
   const k = e.key.toLowerCase();
   const origIdx = filteredIndices[state.currentIdx];
@@ -1042,8 +1222,46 @@ document.addEventListener('keydown', (e) => {
   else if (k === 's') toggleBookmark(state.mcqChapter, origIdx);
 });
 
-/* PWA Install Prompt & Service Worker */
+/* Mobile horizontal swipe left/right between MCQs */
+function initMcqSwipe() {
+  const host = document.getElementById('mcq-card-host');
+  if (!host) return;
+  let sx = 0, sy = 0, tracking = false;
+  host.addEventListener('touchstart', (e) => {
+    if (state.view !== 'mcq' || state.mcqLayout !== 'quiz' || e.touches.length !== 1) return;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    tracking = true;
+  }, { passive: true });
+  host.addEventListener('touchend', (e) => {
+    if (!tracking || !e.changedTouches.length) return;
+    tracking = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      stepQuestion(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+}
+
+/* Fallback light-dismiss for browsers without native <dialog closedby="any"> (e.g. Safari) */
+function initDialogLightDismissFallback() {
+  if ('closedBy' in HTMLDialogElement.prototype) return;
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog[closedby="any"]').forEach((dlg) => {
+    let downOut = false;
+    dlg.addEventListener('pointerdown', (e) => { downOut = outside(e, dlg); });
+    dlg.addEventListener('pointerup', (e) => { if (downOut && outside(e, dlg)) dlg.close(); });
+  });
+}
+
+/* PWA Install Prompt & Service Worker with one-tap Update Now */
 let deferredInstallPrompt = null;
+let waitingSwWorker = null;
+let swReloading = false;
 const isStandalone = () =>
   window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '');
@@ -1083,6 +1301,37 @@ async function triggerPwaInstall() {
   updateInstallBanner();
 }
 
+function showSwUpdateBar(worker) {
+  waitingSwWorker = worker;
+  const bar = document.getElementById('sw-update-bar');
+  if (bar) bar.classList.remove('hidden');
+}
+
+function applySwUpdate() {
+  if (waitingSwWorker) {
+    waitingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+  } else {
+    window.location.reload();
+  }
+}
+
+function dismissSwUpdate() {
+  const bar = document.getElementById('sw-update-bar');
+  if (bar) bar.classList.add('hidden');
+}
+
+function checkForAppUpdate() {
+  if (!('serviceWorker' in navigator)) { showToast('Offline SW unavailable here'); return; }
+  navigator.serviceWorker.getRegistration().then((reg) => {
+    if (!reg) { showToast('No active Service Worker yet'); return; }
+    if (reg.waiting) { showSwUpdateBar(reg.waiting); return; }
+    reg.update().then(() => {
+      if (reg.waiting) showSwUpdateBar(reg.waiting);
+      else showToast('You are on the latest version ✓');
+    }).catch(() => showToast('Offline — using cached app'));
+  });
+}
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
@@ -1097,23 +1346,33 @@ window.addEventListener('appinstalled', () => {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloading) return;
+    swReloading = true;
+    window.location.reload();
+  });
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showSwUpdateBar(reg.waiting);
+    }
     reg.addEventListener('updatefound', () => {
       const nw = reg.installing;
       if (!nw) return;
       nw.addEventListener('statechange', () => {
         if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          showToast('New app update ready — refresh for latest!');
+          showSwUpdateBar(nw);
         }
       });
     });
   }).catch(() => {});
 }
 
-// Init after all defer scripts (data.js, app.js, mock.js, insights.js) have executed
+// Init after all defer scripts have executed
 function initApp() {
   syncThemeUI();
   applyNoteFontScale();
+  initMcqSwipe();
+  initDialogLightDismissFallback();
   const initialRoute = parseRouteHash(window.location.hash);
   if (initialRoute) {
     if (initialRoute.view === 'mcq' && initialRoute.chId) {

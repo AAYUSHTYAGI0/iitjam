@@ -3,7 +3,8 @@
   const PRESETS = [
     { id: 'quick', badge: 'Fast Mobile', title: 'Quick Drill', count: 15, mins: 20, desc: 'Balanced 15-question sprint for short breaks.' },
     { id: 'mini', badge: 'Recommended', title: 'JAM Mini-Mock', count: 30, mins: 45, desc: '30 mixed Qs across all 6 chapters with CBT timer.' },
-    { id: 'full', badge: 'Full CBT', title: 'Full Bio Mock', count: 60, mins: 90, desc: '60-question marathon replicating real exam pace.' }
+    { id: 'full', badge: 'Full Bio', title: 'Full Bio Mock', count: 60, mins: 90, desc: '60-question marathon replicating real exam pace.' },
+    { id: 'cbt_mix', badge: 'MCQ+MSQ+NAT', title: 'Mixed CBT Mock', count: 30, mins: 55, desc: '20 MCQs + 5 real MSQs + 5 real NATs with calc.' }
   ];
 
   let selectedPreset = 'mini';
@@ -160,8 +161,40 @@
     renderMockView();
   };
 
-  window.launchSelectedMock = function() {
+  function loadPyqDataForMix(year) {
+    window.__PYQ_DATA = window.__PYQ_DATA || {};
+    if (window.__PYQ_DATA[year]) return Promise.resolve(window.__PYQ_DATA[year]);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = `./js/pyqs/bt-${year}.js`;
+      s.async = true;
+      s.onload = () => window.__PYQ_DATA[year] ? resolve(window.__PYQ_DATA[year]) : reject(new Error('Missing'));
+      s.onerror = () => reject(new Error('Offline'));
+      document.head.appendChild(s);
+    });
+  }
+
+  window.launchSelectedMock = async function() {
     const preset = PRESETS.find(p => p.id === selectedPreset) || PRESETS[1];
+    if (preset.id === 'cbt_mix') {
+      const mcqRefs = buildQuestionPool().slice(0, 20);
+      let msqItems = [], natItems = [];
+      try {
+        const y26 = await loadPyqDataForMix(2026);
+        msqItems = shuffleArr(y26.questions.filter(q => q.t === 'MSQ')).slice(0, 5);
+        natItems = shuffleArr(y26.questions.filter(q => q.t === 'NAT')).slice(0, 5);
+      } catch (_) {
+        showToast('Open JAM 2026 once online to unlock MSQ/NAT mix — starting 30 MCQs');
+      }
+      const extrasRefs = [...msqItems, ...natItems].map(q => ({
+        inline: q,
+        year: 2026
+      }));
+      const combined = extrasRefs.length ? [...mcqRefs, ...extrasRefs] : buildQuestionPool();
+      const label = extrasRefs.length ? `Mixed CBT Mock (${mcqRefs.length} MCQ · ${msqItems.length} MSQ · ${natItems.length} NAT)` : `JAM Mini-Mock (${combined.length} Qs)`;
+      createMockSession(label, combined, preset.mins, useNegative);
+      return;
+    }
     const qRefs = buildQuestionPool();
     const label = selectedChapters.length === CHAPTERS.length
       ? `${preset.title} (${qRefs.length} Qs)`
@@ -184,17 +217,69 @@
     renderMockView();
   };
 
+  function isMockAnswered(val) {
+    if (val === undefined || val === null || val === '') return false;
+    if (Array.isArray(val)) return val.length > 0;
+    return true;
+  }
+
+  function sameSet(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b)) return false;
+    const sa = [...new Set(a)].sort((x, y) => x - y);
+    const sb = [...new Set(b)].sort((x, y) => x - y);
+    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+  }
+
+  function gradeMockRef(ref, picked, useNeg) {
+    if (ref.inline) {
+      const q = ref.inline;
+      const marks = q.m || 1;
+      if (q.mta) return { marks, status: 'correct', gained: marks, lost: 0, attempted: isMockAnswered(picked) };
+      if (!isMockAnswered(picked)) return { marks, status: 'skipped', gained: 0, lost: 0, attempted: false };
+      if (q.t === 'MSQ') {
+        const ok = sameSet(picked, q.a) || (Array.isArray(q.alt) && q.alt.some(a => sameSet(picked, a)));
+        return { marks, status: ok ? 'correct' : 'wrong', gained: ok ? marks : 0, lost: 0, attempted: true };
+      }
+      if (q.t === 'NAT') {
+        const num = Number(String(picked).trim());
+        const ok = Number.isFinite(num) && (
+          (num >= q.min - 1e-9 && num <= q.max + 1e-9) ||
+          (Array.isArray(q.alts) && q.alts.some(([mn, mx]) => num >= mn - 1e-9 && num <= mx + 1e-9))
+        );
+        return { marks, status: ok ? 'correct' : 'wrong', gained: ok ? marks : 0, lost: 0, attempted: true };
+      }
+    }
+    const q = BANK[ref.chId][ref.origIdx];
+    const marks = qMarks(q[1]);
+    if (picked === undefined || picked === null || picked === '') return { marks, status: 'skipped', gained: 0, lost: 0, attempted: false };
+    if (Number(picked) === q[5]) return { marks, status: 'correct', gained: marks, lost: 0, attempted: true };
+    const pen = useNeg ? negPenalty(q[1]) : 0;
+    return { marks, status: 'wrong', gained: 0, lost: pen, attempted: true };
+  }
+
   function syncMockExamInPlace(m) {
     const pos = m.currentPos;
+    const ref = m.questions[pos];
     const picked = m.responses[pos];
     const isMarked = !!m.marked[pos];
-    const ansCnt = Object.keys(m.responses).length;
+    const ansCnt = Object.keys(m.responses).filter(k => isMockAnswered(m.responses[k])).length;
 
-    document.querySelectorAll('#mock-opts-list .opt-btn').forEach(btn => {
-      btn.classList.toggle('mock-opt-sel', Number(btn.dataset.oi) === picked);
-    });
+    if (ref && ref.inline && ref.inline.t === 'MSQ') {
+      const arr = Array.isArray(picked) ? picked : [];
+      document.querySelectorAll('#mock-opts-list .opt-btn').forEach(btn => {
+        const oi = Number(btn.dataset.oi);
+        const sel = arr.includes(oi);
+        btn.classList.toggle('mock-opt-sel', sel);
+        const bx = btn.querySelector('.opt-check');
+        if (bx) bx.textContent = sel ? '✓' : '';
+      });
+    } else {
+      document.querySelectorAll('#mock-opts-list .opt-btn').forEach(btn => {
+        btn.classList.toggle('mock-opt-sel', Number(btn.dataset.oi) === Number(picked));
+      });
+    }
     const clearBtn = document.getElementById('mock-clear-btn');
-    if (clearBtn) clearBtn.disabled = picked === undefined;
+    if (clearBtn) clearBtn.disabled = !isMockAnswered(picked);
     const markBtn = document.getElementById('mock-mark-btn');
     if (markBtn) {
       markBtn.classList.toggle('saved', isMarked);
@@ -220,13 +305,56 @@
     m.responses[m.currentPos] = choiceIdx;
     m.visited[m.currentPos] = true;
     saveActiveMock(m);
+    try { navigator.vibrate && navigator.vibrate(10); } catch (_) {}
     syncMockExamInPlace(m);
+  };
+
+  window.toggleMockMsq = function(choiceIdx) {
+    const m = getActiveMock();
+    if (!m) return;
+    const cur = Array.isArray(m.responses[m.currentPos]) ? [...m.responses[m.currentPos]] : [];
+    const idx = cur.indexOf(choiceIdx);
+    if (idx >= 0) cur.splice(idx, 1);
+    else cur.push(choiceIdx);
+    cur.sort((a, b) => a - b);
+    if (cur.length) m.responses[m.currentPos] = cur;
+    else delete m.responses[m.currentPos];
+    m.visited[m.currentPos] = true;
+    saveActiveMock(m);
+    try { navigator.vibrate && navigator.vibrate(10); } catch (_) {}
+    syncMockExamInPlace(m);
+  };
+
+  window.onMockNatInput = function(val) {
+    const m = getActiveMock();
+    if (!m) return;
+    const t = String(val).trim();
+    if (t === '') delete m.responses[m.currentPos];
+    else m.responses[m.currentPos] = t;
+    m.visited[m.currentPos] = true;
+    saveActiveMock(m);
+    syncMockExamInPlace(m);
+  };
+
+  window.mockNatKey = function(key) {
+    const inp = document.getElementById('exam-nat-input');
+    if (!inp) return;
+    let v = inp.value || '';
+    if (key === 'CLR') v = '';
+    else if (key === 'BS') v = v.slice(0, -1);
+    else if (key === '-') v = v.startsWith('-') ? v.slice(1) : '-' + v;
+    else if (key === '.') { if (!v.includes('.')) v = (v === '' || v === '-' ? v + '0' : v) + '.'; }
+    else v += key;
+    inp.value = v;
+    window.onMockNatInput(v);
   };
 
   window.clearMockResponse = function() {
     const m = getActiveMock();
     if (!m) return;
     delete m.responses[m.currentPos];
+    const inp = document.getElementById('exam-nat-input');
+    if (inp) inp.value = '';
     saveActiveMock(m);
     syncMockExamInPlace(m);
   };
@@ -301,29 +429,28 @@
     const perCh = {};
 
     m.questions.forEach((ref, pos) => {
-      const q = BANK[ref.chId][ref.origIdx];
-      const marks = qMarks(q[1]);
-      maxMarks += marks;
-      if (!perCh[ref.chId]) perCh[ref.chId] = { total: 0, correct: 0, wrong: 0, skipped: 0 };
-      perCh[ref.chId].total++;
-
+      const chKey = ref.inline ? ('pyq_' + ref.inline.t.toLowerCase()) : ref.chId;
       const picked = m.responses[pos];
-      if (picked === undefined) {
-        perCh[ref.chId].skipped++;
+      const g = gradeMockRef(ref, picked, m.useNegative);
+      maxMarks += g.marks;
+      if (!perCh[chKey]) perCh[chKey] = { total: 0, correct: 0, wrong: 0, skipped: 0 };
+      perCh[chKey].total++;
+
+      if (!g.attempted) {
+        perCh[chKey].skipped++;
         return;
       }
       attempted++;
-      if (picked === q[5]) {
+      if (g.status === 'correct') {
         correct++;
-        gained += marks;
-        rawScore += marks;
-        perCh[ref.chId].correct++;
+        gained += g.gained;
+        rawScore += g.gained;
+        perCh[chKey].correct++;
       } else {
         wrong++;
-        const pen = m.useNegative ? negPenalty(q[1]) : 0;
-        lost += pen;
-        rawScore -= pen;
-        perCh[ref.chId].wrong++;
+        lost += g.lost;
+        rawScore -= g.lost;
+        perCh[chKey].wrong++;
       }
     });
 
@@ -380,7 +507,7 @@
     return m.questions.map((_, pos) => {
       const cls = [
         'm-dot tabular-nums',
-        m.responses[pos] !== undefined ? 'ans' : '',
+        isMockAnswered(m.responses[pos]) ? 'ans' : '',
         m.marked[pos] ? 'rev' : '',
         pos === m.currentPos ? 'cur' : ''
       ].filter(Boolean).join(' ');
@@ -454,33 +581,83 @@
       </div>`;
   }
 
+  function escMockHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   function renderMockExam(m) {
     const host = document.getElementById('mock-view-host');
     const pos = m.currentPos;
     const ref = m.questions[pos];
-    const [sub, diff, isPyq, stem, opts] = BANK[ref.chId][ref.origIdx];
-    const ch = CHAPTERS.find(c => c.id === ref.chId);
-    const marks = qMarks(diff);
-    const pen = m.useNegative ? (diff === 'Hard' ? '−2/3' : '−1/3') : '0';
     const picked = m.responses[pos];
     const isMarked = !!m.marked[pos];
     const elapsed = Math.floor((Date.now() - m.startedAt) / 1000);
     const left = Math.max(0, m.durationSec - elapsed);
-    const ansCount = Object.keys(m.responses).length;
+    const ansCount = Object.keys(m.responses).filter(k => isMockAnswered(m.responses[k])).length;
 
-    const optsHtml = opts.map((txt, oi) => `
-      <button class="opt-btn ${picked === oi ? 'mock-opt-sel' : ''}" data-oi="${oi}" onclick="selectMockOption(${oi})">
-        <span class="opt-letter">${LETTERS[oi]}</span>
-        <span class="opt-text">${txt}</span>
-      </button>`).join('');
+    let tagsHtml = '';
+    let stemHtml = '';
+    let bodyHtml = '';
+
+    if (ref.inline) {
+      const q = ref.inline;
+      const negTxt = '0';
+      tagsHtml = `
+        <span class="tag tag-num">JAM ${ref.year} · Q.${q.n}</span>
+        <span class="tag ${q.t === 'MSQ' ? 'tag-msq' : 'tag-nat'}">${q.t}</span>
+        <span class="tag">${escMockHtml(q.s)}</span>
+        <span class="tag tabular-nums">+${q.m} / ${negTxt}</span>`;
+      stemHtml = escMockHtml(q.q);
+      if (q.t === 'MSQ') {
+        const selArr = Array.isArray(picked) ? picked : [];
+        bodyHtml = `
+          <div class="msq-hint">Multiple Select — select <strong>all</strong> correct options (no negative marking).</div>
+          <div id="mock-opts-list" class="opts-list">${q.o.map((txt, oi) => {
+            const on = selArr.includes(oi);
+            return `<button class="opt-btn ${on ? 'mock-opt-sel' : ''}" data-oi="${oi}" onclick="toggleMockMsq(${oi})">
+              <span class="opt-check">${on ? '✓' : ''}</span>
+              <span class="opt-letter" style="border-radius:6px">${LETTERS[oi]}</span>
+              <span class="opt-text">${escMockHtml(txt)}</span>
+            </button>`;
+          }).join('')}</div>`;
+      } else {
+        bodyHtml = `
+          <div class="nat-box">
+            <label class="sheet-label" for="exam-nat-input">Numerical Answer (no negative marking)</label>
+            <input id="exam-nat-input" class="nat-input tabular-nums" type="text" inputmode="decimal" placeholder="Type or use keypad…" value="${escMockHtml(picked !== undefined ? picked : '')}" oninput="onMockNatInput(this.value)" />
+            <div class="nat-keypad">
+              ${['7','8','9','BS','4','5','6','-','1','2','3','.','0','CLR'].map(k =>
+                `<button type="button" class="nat-key ${k === 'CLR' ? 'span2' : ''}" onclick="mockNatKey('${k}')">${k === 'BS' ? '⌫' : k === 'CLR' ? 'Clear' : k}</button>`
+              ).join('')}
+            </div>
+          </div>`;
+      }
+    } else {
+      const [sub, diff, isPyq, stem, opts] = BANK[ref.chId][ref.origIdx];
+      const ch = CHAPTERS.find(c => c.id === ref.chId);
+      const marks = qMarks(diff);
+      const pen = m.useNegative ? (diff === 'Hard' ? '−2/3' : '−1/3') : '0';
+      tagsHtml = `
+        <span class="tag tag-num">${ch ? ch.short : ''}</span>
+        <span class="tag">${sub}</span>
+        <span class="tag tabular-nums">+${marks} / ${pen}</span>
+        ${isPyq ? '<span class="tag tag-pyq">PYQ Concept</span>' : ''}`;
+      stemHtml = stem;
+      bodyHtml = `<div id="mock-opts-list" class="opts-list">${opts.map((txt, oi) => `
+        <button class="opt-btn ${Number(picked) === oi ? 'mock-opt-sel' : ''}" data-oi="${oi}" onclick="selectMockOption(${oi})">
+          <span class="opt-letter">${LETTERS[oi]}</span>
+          <span class="opt-text">${txt}</span>
+        </button>`).join('')}</div>`;
+    }
 
     host.innerHTML = `
       <div class="exam-topbar">
-        <div>
+        <div style="min-width:0">
           <div style="font-size:0.75rem;color:var(--muted-foreground);font-weight:700">${m.label}</div>
           <div id="mock-q-meta-sub" class="tabular-nums" style="font-size:0.84rem;font-weight:700">Q${pos + 1} of ${m.questions.length} · ${ansCount} answered</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          <button class="mini-pill" onclick="openCalcDialog()" title="Virtual Scientific Calculator">🧮 Calc</button>
           <span id="mock-timer-readout" class="exam-timer ${left <= 60 ? 'crit' : (left <= 300 ? 'warn' : '')}">${fmtClock(left)}</span>
           <button class="btn-soft" style="min-height:36px;padding:0 12px;color:var(--primary);font-weight:800" onclick="toggleMockSubmitConfirm(true)">Submit</button>
         </div>
@@ -501,19 +678,14 @@
         <div>
           <div class="q-card">
             <div class="q-meta-row">
-              <div class="q-tags">
-                <span class="tag tag-num">${ch ? ch.short : ''}</span>
-                <span class="tag">${sub}</span>
-                <span class="tag tabular-nums">+${marks} / ${pen}</span>
-                ${isPyq ? '<span class="tag tag-pyq">PYQ Concept</span>' : ''}
-              </div>
+              <div class="q-tags">${tagsHtml}</div>
               <button id="mock-mark-btn" class="save-btn ${isMarked ? 'saved' : ''}" onclick="toggleMockMark()">${isMarked ? '⚑ Marked' : '⚐ Mark'}</button>
             </div>
-            <div class="q-stem">${stem}</div>
-            <div id="mock-opts-list" class="opts-list">${optsHtml}</div>
+            <div class="q-stem">${stemHtml}</div>
+            ${bodyHtml}
             <div class="mock-exam-actions">
               <button class="btn-soft" style="min-height:42px;padding:0 14px" onclick="stepMockPos(-1)" ${pos === 0 ? 'disabled' : ''}>← Prev</button>
-              <button id="mock-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${picked === undefined ? 'disabled' : ''}>Clear</button>
+              <button id="mock-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${!isMockAnswered(picked) ? 'disabled' : ''}>Clear</button>
               <button id="mock-palette-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="openMockPalette()">Palette (${ansCount}/${m.questions.length})</button>
               <button class="btn-primary-pill" style="min-height:42px;padding:0 16px;margin-left:auto" onclick="${pos === m.questions.length - 1 ? 'toggleMockSubmitConfirm(true)' : 'stepMockPos(1)'}">${pos === m.questions.length - 1 ? 'Finish →' : 'Next →'}</button>
             </div>
@@ -536,14 +708,20 @@
   }
 
   function renderMockResult(host, rec) {
+    const labelForKey = (k) => {
+      if (k === 'pyq_msq') return 'JAM MSQ (Sec B)';
+      if (k === 'pyq_nat') return 'JAM NAT (Sec C)';
+      const ch = CHAPTERS.find(c => c.id === k);
+      return ch ? ch.name : k;
+    };
+
     const chRows = Object.entries(rec.perCh).map(([chId, st]) => {
-      const ch = CHAPTERS.find(c => c.id === chId);
       const stCol = (CH_STYLE[chId] || { color: 'var(--primary)' }).color;
       const pct = st.total ? Math.round((st.correct / st.total) * 100) : 0;
       return `
         <div class="an-ch-row">
           <div class="an-ch-top">
-            <strong>${ch ? ch.name : chId}</strong>
+            <strong>${labelForKey(chId)}</strong>
             <span class="tabular-nums" style="font-weight:700;color:${stCol}">${st.correct}/${st.total} (${pct}%)</span>
           </div>
           <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${stCol}"></div></div>
@@ -551,20 +729,53 @@
         </div>`;
     }).join('');
 
-    const filtered = rec.questions.map((ref, pos) => ({ ref, pos, picked: rec.responses[pos], q: BANK[ref.chId][ref.origIdx] }))
-      .filter(item => {
-        if (reviewFilter === 'wrong') return item.picked !== undefined && item.picked !== item.q[5];
-        if (reviewFilter === 'correct') return item.picked === item.q[5];
-        if (reviewFilter === 'skipped') return item.picked === undefined;
-        return true;
-      });
+    const hasDetail = Array.isArray(rec.questions) && rec.questions.length > 0 && rec.responses;
+    const filtered = hasDetail ? rec.questions.map((ref, pos) => {
+      const picked = rec.responses[pos];
+      const g = gradeMockRef(ref, picked, rec.useNegative);
+      return { ref, pos, picked, g };
+    }).filter(item => {
+      if (reviewFilter === 'wrong') return item.g.status === 'wrong';
+      if (reviewFilter === 'correct') return item.g.status === 'correct';
+      if (reviewFilter === 'skipped') return item.g.status === 'skipped';
+      return true;
+    }) : [];
 
-    const revCards = filtered.map(item => {
-      const [sub, diff, , stem, opts, correctIdx, exp] = item.q;
+    const revCards = !hasDetail
+      ? `<div class="empty-state"><div style="font-weight:700">Summary synced from another device ☁</div><div style="font-size:0.82rem;color:var(--muted-foreground)">Full score &amp; chapter breakdown are synced. Per-question review is kept on the device where the mock was taken.</div></div>`
+      : filtered.map(item => {
+      const status = item.g.status === 'skipped' ? 'Skipped' : (item.g.status === 'correct' ? 'Correct ✓' : 'Wrong ✗');
+      const statusColor = item.g.status === 'skipped' ? 'var(--muted-foreground)' : (item.g.status === 'correct' ? 'var(--success)' : 'var(--error)');
+      const expCls = item.g.status === 'skipped' ? 'neutral' : (item.g.status === 'correct' ? 'ok' : 'bad');
+
+      if (item.ref.inline) {
+        const q = item.ref.inline;
+        const yourTxt = !item.g.attempted ? ''
+          : q.t === 'MSQ' ? (Array.isArray(item.picked) ? item.picked.map(i => LETTERS[i]).join(', ') : '')
+          : String(item.picked);
+        const keyTxt = q.mta ? 'Marks to All'
+          : q.t === 'MSQ' ? (q.a || []).map(i => LETTERS[i]).join(', ')
+          : (q.min === q.max ? String(q.min) : `${q.min} to ${q.max}`);
+        return `
+          <div class="rev-card">
+            <div class="q-meta-row">
+              <div class="q-tags">
+                <span class="tag tag-num">Q${item.pos + 1}</span>
+                <span class="tag ${q.t === 'MSQ' ? 'tag-msq' : 'tag-nat'}">JAM ${item.ref.year} · ${q.t}</span>
+                <span class="tag">${escMockHtml(q.s)}</span>
+              </div>
+              <span style="font-size:0.75rem;font-weight:800;color:${statusColor}">${status}</span>
+            </div>
+            <div class="q-stem" style="font-size:0.93rem">${escMockHtml(q.q)}</div>
+            <div style="font-size:0.84rem;line-height:1.5;margin-top:8px">
+              ${item.g.status === 'wrong' ? `<div style="color:var(--error)">Your answer: <strong>${escMockHtml(yourTxt)}</strong></div>` : ''}
+              <div style="color:var(--success)">Official Key: <strong>${escMockHtml(keyTxt)}</strong></div>
+            </div>
+          </div>`;
+      }
+
+      const [sub, diff, , stem, opts, correctIdx, exp] = BANK[item.ref.chId][item.ref.origIdx];
       const ch = CHAPTERS.find(c => c.id === item.ref.chId);
-      const status = item.picked === undefined ? 'Skipped' : (item.picked === correctIdx ? 'Correct ✓' : 'Wrong ✗');
-      const statusColor = item.picked === undefined ? 'var(--muted-foreground)' : (item.picked === correctIdx ? 'var(--success)' : 'var(--error)');
-      const expCls = item.picked === undefined ? 'neutral' : (item.picked === correctIdx ? 'ok' : 'bad');
       return `
         <div class="rev-card">
           <div class="q-meta-row">
@@ -577,7 +788,7 @@
           </div>
           <div class="q-stem" style="font-size:0.93rem">${stem}</div>
           <div style="font-size:0.84rem;line-height:1.5;margin-top:8px">
-            ${item.picked !== undefined && item.picked !== correctIdx ? `<div style="color:var(--error)">Your pick: <strong>${LETTERS[item.picked]}.</strong> ${opts[item.picked]}</div>` : ''}
+            ${item.g.status === 'wrong' ? `<div style="color:var(--error)">Your pick: <strong>${LETTERS[item.picked]}.</strong> ${opts[item.picked]}</div>` : ''}
             <div style="color:var(--success)">Correct: <strong>${LETTERS[correctIdx]}.</strong> ${opts[correctIdx]}</div>
           </div>
           <div class="exp-box ${expCls}" style="margin-top:10px">${exp}</div>
