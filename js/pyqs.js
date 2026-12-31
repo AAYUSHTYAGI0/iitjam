@@ -4,22 +4,8 @@
   let pyqTimerHandle = null;
   let pyqReviewFilter = 'all';
   let pyqResultId = null;
-  let pyqSectionFilter = 'all'; // 'all' | 'MCQ' | 'MSQ' | 'NAT'
   let qEnterTime = Date.now();
   const loadingYears = new Set();
-
-  function escHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-
-  function fmtClock(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const r = s % 60;
-    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-  }
 
   function cleanNum(v) {
     const r = Math.round(v * 100) / 100;
@@ -82,19 +68,12 @@
     });
   }
 
-  function isSameSet(a, b) {
-    if (!Array.isArray(a) || !Array.isArray(b)) return false;
-    const sa = [...new Set(a)].sort((x, y) => x - y);
-    const sb = [...new Set(b)].sort((x, y) => x - y);
-    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
-  }
-
   function gradeQuestion(q, resp) {
     const marks = q.m || 1;
     if (q.mta) {
-      return { status: 'mta', gained: marks, lost: 0, correct: true, attempted: resp !== undefined && resp !== '' && !(Array.isArray(resp) && resp.length === 0) };
+      return { status: 'mta', gained: marks, lost: 0, correct: true, attempted: isExamAnswered(resp) };
     }
-    if (resp === undefined || resp === null || resp === '' || (Array.isArray(resp) && resp.length === 0)) {
+    if (!isExamAnswered(resp)) {
       return { status: 'skipped', gained: 0, lost: 0, correct: false, attempted: false };
     }
     if (q.t === 'MCQ') {
@@ -192,7 +171,6 @@
       qEnterTime = Date.now();
       pyqResultId = null;
       pyqReviewFilter = 'all';
-      pyqSectionFilter = 'all';
       saveActivePyq(session);
       renderPyqExam(session, data);
       startPyqTimer();
@@ -233,17 +211,11 @@
     renderPyqView();
   };
 
-  function isAnswered(val) {
-    if (val === undefined || val === null || val === '') return false;
-    if (Array.isArray(val)) return val.length > 0;
-    return true;
-  }
-
   function buildPyqPaletteHtml(s, data) {
     return data.questions.map((q, pos) => {
       const cls = [
         'm-dot tabular-nums',
-        isAnswered(s.responses[pos]) ? 'ans' : '',
+        isExamAnswered(s.responses[pos]) ? 'ans' : '',
         s.marked[pos] ? 'rev' : '',
         pos === s.currentPos ? 'cur' : ''
       ].filter(Boolean).join(' ');
@@ -255,7 +227,7 @@
     const pos = s.currentPos;
     const q = data.questions[pos];
     const resp = s.responses[pos];
-    const ansCnt = Object.keys(s.responses).filter(k => isAnswered(s.responses[k])).length;
+    const ansCnt = Object.keys(s.responses).filter(k => isExamAnswered(s.responses[k])).length;
 
     if (q.t === 'MCQ') {
       document.querySelectorAll('#pyq-opts-list .opt-btn').forEach(b => {
@@ -272,7 +244,7 @@
       });
     }
     const clearBtn = document.getElementById('pyq-clear-btn');
-    if (clearBtn) clearBtn.disabled = !isAnswered(resp);
+    if (clearBtn) clearBtn.disabled = !isExamAnswered(resp);
     const markBtn = document.getElementById('pyq-mark-btn');
     if (markBtn) {
       const isM = !!s.marked[pos];
@@ -328,16 +300,7 @@
   };
 
   window.pyqNatKey = function(key) {
-    const inp = document.getElementById('exam-nat-input');
-    if (!inp) return;
-    let v = inp.value || '';
-    if (key === 'CLR') v = '';
-    else if (key === 'BS') v = v.slice(0, -1);
-    else if (key === '-') v = v.startsWith('-') ? v.slice(1) : '-' + v;
-    else if (key === '.') { if (!v.includes('.')) v = (v === '' || v === '-' ? v + '0' : v) + '.'; }
-    else v += key;
-    inp.value = v;
-    window.onPyqNatInput(v);
+    applyNatKey(document.getElementById('exam-nat-input'), key, window.onPyqNatInput);
   };
 
   window.clearPyqResponse = function() {
@@ -397,7 +360,7 @@
     if (!box || !s) return;
     const data = window.__PYQ_DATA[s.year];
     if (show && data) {
-      const ansCnt = Object.keys(s.responses).filter(k => isAnswered(s.responses[k])).length;
+      const ansCnt = Object.keys(s.responses).filter(k => isExamAnswered(s.responses[k])).length;
       const markCnt = Object.keys(s.marked).length;
       document.getElementById('pyq-submit-summary').textContent =
         `Answered: ${ansCnt} · Marked for Review: ${markCnt} · Unanswered: ${data.questions.length - ansCnt}.`;
@@ -503,7 +466,7 @@
       <div class="cloud-banner" style="margin:14px 0">
         <div>
           <div class="cloud-banner-title">Resume: ${escHtml(active.label)}</div>
-          <div class="cloud-banner-sub tabular-nums">${Object.keys(active.responses).filter(k => isAnswered(active.responses[k])).length} answered · Timer running</div>
+          <div class="cloud-banner-sub tabular-nums">${Object.keys(active.responses).filter(k => isExamAnswered(active.responses[k])).length} answered · Timer running</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
           <button class="btn-soft" style="min-height:36px;padding:0 10px;color:var(--error);background:var(--error-soft)" onclick="discardActivePyq()">Discard</button>
@@ -551,9 +514,9 @@
             </div>
             <div class="pyq-note">${escHtml(p.syllabusNote)}${p.skippedFigures ? ` (${p.skippedFigures} diagram-only Q${p.skippedFigures > 1 ? 's' : ''} excluded so every Q is answerable.)` : ''}</div>
             <div class="pyq-links">
-              <a class="sec-link" href="${p.pdfUrl}" target="_blank" rel="noopener noreferrer">Official PDF ↗</a>
-              ${p.keyUrl && p.keyUrl !== p.pdfUrl ? `<a class="sec-link" href="${p.keyUrl}" target="_blank" rel="noopener noreferrer">Final Key ↗</a>` : ''}
-              ${best ? `<button class="sec-link" onclick="openPyqHistoryResult('${best.id}')">View Scorecard</button>` : ''}
+              <a class="sec-link" href="${escHtml(safeExternalUrl(p.pdfUrl))}" target="_blank" rel="noopener noreferrer">Official PDF ↗</a>
+              ${p.keyUrl && p.keyUrl !== p.pdfUrl ? `<a class="sec-link" href="${escHtml(safeExternalUrl(p.keyUrl))}" target="_blank" rel="noopener noreferrer">Final Key ↗</a>` : ''}
+              ${best && safeId(best.id) ? `<button class="sec-link js-pyq-hist" data-pyq-hid="${safeId(best.id)}">View Scorecard</button>` : ''}
             </div>
           </div>`;
       }
@@ -567,7 +530,7 @@
               </div>
               <div class="pyq-sub">${escHtml(p.host)} · ${escHtml(p.pattern)} · ${p.maxMarks} marks</div>
             </div>
-            <a class="btn-soft" style="min-height:38px;padding:0 14px;flex-shrink:0;text-decoration:none" href="${p.pdfUrl}" target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
+            <a class="btn-soft" style="min-height:38px;padding:0 14px;flex-shrink:0;text-decoration:none" href="${escHtml(safeExternalUrl(p.pdfUrl))}" target="_blank" rel="noopener noreferrer">Open PDF ↗</a>
           </div>
           <div class="pyq-note">${escHtml(p.syllabusNote)}</div>
         </div>`;
@@ -612,7 +575,7 @@
     const isMarked = !!s.marked[pos];
     const elapsed = Math.floor((Date.now() - s.startedAt) / 1000);
     const left = Math.max(0, s.durationSec - elapsed);
-    const ansCnt = Object.keys(s.responses).filter(k => isAnswered(s.responses[k])).length;
+    const ansCnt = Object.keys(s.responses).filter(k => isExamAnswered(s.responses[k])).length;
     const negLabel = q.t === 'MCQ' ? (q.m === 2 ? '−2/3' : '−1/3') : '0';
 
     let bodyHtml = '';
@@ -697,7 +660,7 @@
             ${bodyHtml}
             <div class="mock-exam-actions">
               <button class="btn-soft" style="min-height:42px;padding:0 14px" onclick="stepPyqPos(-1)" ${pos === 0 ? 'disabled' : ''}>← Prev</button>
-              <button id="pyq-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearPyqResponse()" ${!isAnswered(resp) ? 'disabled' : ''}>Clear</button>
+              <button id="pyq-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearPyqResponse()" ${!isExamAnswered(resp) ? 'disabled' : ''}>Clear</button>
               <button id="pyq-pal-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="openPyqPalette()">Palette (${ansCnt}/${data.questions.length})</button>
               <button class="btn-primary-pill" style="min-height:42px;padding:0 16px;margin-left:auto" onclick="${pos === data.questions.length - 1 ? 'togglePyqSubmitConfirm(true)' : 'stepPyqPos(1)'}">${pos === data.questions.length - 1 ? 'Finish →' : 'Next →'}</button>
             </div>
@@ -833,9 +796,12 @@
     renderPyqLobby();
   };
 
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.js-pyq-hist');
+    if (!btn) return;
+    const hid = safeId(btn.dataset.pyqHid);
+    if (hid) window.openPyqHistoryResult(hid);
+  });
+
   window.stopPyqTimerIfHidden = stopPyqTimer;
-  window.isPyqExamActive = () => {
-    const s = getActivePyq();
-    return state.view === 'pyqs' && !!s && !s.submitted;
-  };
 })();

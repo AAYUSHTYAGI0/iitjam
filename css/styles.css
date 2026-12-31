@@ -1008,7 +1008,7 @@
       justify-content: center;
       gap: 6px;
     }
-    .mcq-quiz-spacer { height: 76px; }
+    .mcq-quiz-spacer { height: 92px; }
 
     /* Palette Grid */
     .palette-aside {
@@ -1144,7 +1144,7 @@
     .note-prose {
       max-width: 72ch;
       min-width: 0;
-      font-size: 0.96rem;
+      font-size: calc(0.95rem * var(--note-scale, 1));
       line-height: 1.68;
       color: var(--foreground);
       overflow-wrap: anywhere;
@@ -1627,7 +1627,6 @@
   color: var(--foreground); padding: 0 8px;
 }
 .font-ctrl button:hover { background: var(--card); }
-.note-prose { font-size: calc(0.95rem * var(--note-scale, 1)); }
 
 /* Shared Segmented Tabs */
 .seg-tabs {
@@ -1976,9 +1975,7 @@ dialog.app-dialog::backdrop {
 .calc-key.eq { background: var(--primary); color: var(--primary-foreground); font-size: 1.15rem; border-color: transparent; }
 .calc-key.span2 { grid-column: span 2; }
 .calc-key.span-r2 { grid-row: span 2; min-height: 86px; }
-
-/* Ensure mobile quiz card clears the fixed bottom prev/next dock cleanly */
+/* Mobile quiz card breathing room above bottom dock */
 @media (max-width: 899px) {
-  .mcq-quiz-spacer { height: 92px; }
   .q-card { margin-bottom: 12px; }
 }

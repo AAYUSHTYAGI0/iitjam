@@ -51,10 +51,6 @@
     return out;
   }
 
-  function escHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-
   function snippetAround(text, q) {
     const lo = text.toLowerCase();
     const idx = lo.indexOf(q);
@@ -184,23 +180,32 @@
       ${shown.map(h => {
         if (h.kind === 'notes') {
           const pr = h.prio === 'high' ? '🔥 HIGH' : (h.prio === 'med' ? 'MED' : 'LOW');
-          return `<button type="button" class="srch-row" onclick="jumpFromSearchNote('${h.chId}','${h.secId}')">
+          return `<button type="button" class="srch-row js-srch-hit" data-kind="notes" data-ch="${escHtml(h.chId)}" data-sec="${escHtml(h.secId)}">
             <div class="srch-row-top"><span class="tag" style="background:var(--success-soft);color:var(--success)">NOTE · ${escHtml(h.chShort)}</span><span class="tag">${pr}</span></div>
             <div class="srch-row-title">${snippetAround(h.title, q)}</div>
             <div class="srch-row-sub">${snippetAround(h.snippetSource, q)}</div>
           </button>`;
         }
         if (h.kind === 'pyq') {
-          return `<button type="button" class="srch-row" onclick="jumpFromSearchPyq(${h.year})">
-            <div class="srch-row-top"><span class="tag tag-pyq">PYQ ${h.year} · Q.${h.qNum}</span><span class="tag">${escHtml(h.qType)} · ${escHtml(h.subj)}</span></div>
+          return `<button type="button" class="srch-row js-srch-hit" data-kind="pyq" data-year="${Number(h.year) || 0}">
+            <div class="srch-row-top"><span class="tag tag-pyq">PYQ ${Number(h.year) || 0} · Q.${Number(h.qNum) || 0}</span><span class="tag">${escHtml(h.qType)} · ${escHtml(h.subj)}</span></div>
             <div class="srch-row-sub">${snippetAround(h.snippetSource, q)}</div>
           </button>`;
         }
-        return `<button type="button" class="srch-row" onclick="jumpFromSearchMcq('${h.chId}',${h.origIdx})">
+        return `<button type="button" class="srch-row js-srch-hit" data-kind="mcq" data-ch="${escHtml(h.chId)}" data-idx="${Number(h.origIdx) || 0}">
           <div class="srch-row-top"><span class="tag" style="background:var(--primary-soft);color:var(--primary)">MCQ · ${escHtml(h.chShort)}</span><span class="tag">${escHtml(h.sub)} · ${escHtml(h.diff)}</span></div>
           <div class="srch-row-sub">${snippetAround(h.title, q)}</div>
         </button>`;
       }).join('')}`;
+
+    host.querySelectorAll('.js-srch-hit').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.kind;
+        if (k === 'notes') window.jumpFromSearchNote(btn.dataset.ch, btn.dataset.sec);
+        else if (k === 'pyq') window.jumpFromSearchPyq(Number(btn.dataset.year));
+        else window.jumpFromSearchMcq(btn.dataset.ch, Number(btn.dataset.idx));
+      });
+    });
   }
 
   window.setGlobalSearchFilter = function(f) {

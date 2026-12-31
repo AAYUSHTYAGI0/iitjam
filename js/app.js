@@ -188,13 +188,29 @@ function importLocalBackup(input) {
       }
       CHAPTERS.forEach(ch => {
         const id = ch.id;
+        const maxLen = ch.count;
         if (incoming.answers && incoming.answers[id] && typeof incoming.answers[id] === 'object') {
-          state.answers[id] = { ...(state.answers[id] || {}), ...incoming.answers[id] };
+          state.answers[id] = state.answers[id] || {};
+          Object.keys(incoming.answers[id]).forEach(k => {
+            if (!isSafeKey(k) || !/^\d+$/.test(k)) return;
+            const qi = Number(k);
+            const v = incoming.answers[id][k];
+            if (qi >= 0 && qi < maxLen && Number.isInteger(v) && v >= 0 && v <= 3) {
+              state.answers[id][qi] = v;
+            }
+          });
         }
         if (incoming.bookmarks && incoming.bookmarks[id] && typeof incoming.bookmarks[id] === 'object') {
-          state.bookmarks[id] = { ...(state.bookmarks[id] || {}), ...incoming.bookmarks[id] };
+          state.bookmarks[id] = state.bookmarks[id] || {};
+          Object.keys(incoming.bookmarks[id]).forEach(k => {
+            if (!isSafeKey(k) || !/^\d+$/.test(k)) return;
+            const qi = Number(k);
+            if (qi >= 0 && qi < maxLen && incoming.bookmarks[id][k] === true) {
+              state.bookmarks[id][qi] = true;
+            }
+          });
         }
-        if (incoming.revised && incoming.revised[id]) {
+        if (incoming.revised && incoming.revised[id] === true) {
           state.revised[id] = true;
         }
         state.chapterUpdatedAt = state.chapterUpdatedAt || {};
@@ -212,8 +228,9 @@ function importLocalBackup(input) {
         if (ex.dailyLog && typeof ex.dailyLog === 'object') {
           extras.dailyLog = extras.dailyLog || {};
           Object.keys(ex.dailyLog).forEach(k => {
-            if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(ex.dailyLog[k])) {
-              extras.dailyLog[k] = Math.max(extras.dailyLog[k] || 0, Math.floor(ex.dailyLog[k]));
+            if (!isSafeKey(k)) return;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(ex.dailyLog[k]) && ex.dailyLog[k] > 0) {
+              extras.dailyLog[k] = Math.min(2000, Math.max(extras.dailyLog[k] || 0, Math.floor(ex.dailyLog[k])));
             }
           });
         }
@@ -225,20 +242,35 @@ function importLocalBackup(input) {
           applyNoteFontScale();
         }
         if (ex.mistakeFixed && typeof ex.mistakeFixed === 'object') {
-          extras.mistakeFixed = { ...(extras.mistakeFixed || {}), ...ex.mistakeFixed };
+          extras.mistakeFixed = extras.mistakeFixed || {};
+          const chMax = Object.fromEntries(CHAPTERS.map(c => [c.id, c.count]));
+          Object.keys(ex.mistakeFixed).forEach(k => {
+            if (!isSafeKey(k) || ex.mistakeFixed[k] !== true) return;
+            const m = /^([a-z_]+):(\d{1,2})$/.exec(k);
+            if (!m) return;
+            const max = chMax[m[1]];
+            const qi = Number(m[2]);
+            if (max && qi >= 0 && qi < max) extras.mistakeFixed[k] = true;
+          });
         }
+        const mergeImportedHist = (target, incomingArr) => {
+          const out = Array.isArray(target) ? target.slice() : [];
+          const seen = new Set(out.map(x => x && x.id));
+          incomingArr.forEach(x => {
+            if (!x || typeof x !== 'object') return;
+            const id = safeId(x.id);
+            if (!id || seen.has(id)) return;
+            seen.add(id);
+            out.push({ ...x, id, label: String(x.label || '').slice(0, 80), date: String(x.date || '').slice(0, 32) });
+          });
+          out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          return out.slice(0, 20);
+        };
         if (Array.isArray(ex.mockHistory)) {
-          const seen = new Set((extras.mockHistory || []).map(x => x.id));
-          ex.mockHistory.forEach(x => { if (x && x.id && !seen.has(x.id)) extras.mockHistory.push(x); });
-          extras.mockHistory.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-          extras.mockHistory = extras.mockHistory.slice(0, 20);
+          extras.mockHistory = mergeImportedHist(extras.mockHistory, ex.mockHistory);
         }
         if (Array.isArray(ex.pyqHistory)) {
-          extras.pyqHistory = extras.pyqHistory || [];
-          const seenP = new Set(extras.pyqHistory.map(x => x.id));
-          ex.pyqHistory.forEach(x => { if (x && x.id && !seenP.has(x.id)) extras.pyqHistory.push(x); });
-          extras.pyqHistory.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-          extras.pyqHistory = extras.pyqHistory.slice(0, 20);
+          extras.pyqHistory = mergeImportedHist(extras.pyqHistory, ex.pyqHistory);
         }
         saveExtras();
       }
@@ -534,7 +566,7 @@ window.addEventListener('hashchange', () => {
 });
 
 function updateCountdown() {
-  const examDate = new Date('2027-02-14T14:30:00+05:30').getTime();
+  const examDate = new Date(window.JAM_EXAM_DATE_ISO).getTime();
   const days = Math.max(0, Math.ceil((examDate - Date.now()) / 86400000));
   const el = document.getElementById('countdown-days');
   if (el) el.textContent = String(days);

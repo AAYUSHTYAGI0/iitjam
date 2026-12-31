@@ -15,6 +15,8 @@
     serverTimestamp
   } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
+  // Public Firebase Web SDK identifiers (NOT secrets). Access control is enforced
+  // by Firestore Security Rules, Auth authorized domains, and GCP HTTP referrer limits.
   const firebaseConfig = {
     apiKey: "AIzaSyDtAhOE8RobHgjcNnN3Z_TMuxnV3UbgcLM",
     appId: "1:829795263205:web:efca9a3b2e9b8aac0caa0c",
@@ -179,10 +181,12 @@
     return out;
   }
 
+  const UTF8_ENC = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   function compactJson(obj, maxBytes) {
     try {
       const s = JSON.stringify(obj);
-      return s.length <= maxBytes ? s : null;
+      const byteLen = UTF8_ENC ? UTF8_ENC.encode(s).length : s.length;
+      return byteLen <= maxBytes ? s : null;
     } catch (_) {
       return null;
     }
@@ -212,9 +216,51 @@
     }
     if (!obj || typeof obj !== 'object') return out;
     Object.keys(obj).slice(0, 350).forEach(k => {
-      if (obj[k] && /^[a-z_]+:\d{1,2}$/.test(k)) out[k] = true;
+      if (obj[k] !== true) return;
+      const m = /^([a-z_]+):(\d{1,2})$/.exec(k);
+      if (!m) return;
+      const max = CH_LEN[m[1]];
+      const qi = Number(m[2]);
+      if (max && qi >= 0 && qi < max) out[k] = true;
     });
     return out;
+  }
+
+  const ALLOWED_PER_CH = new Set([...CH_IDS, 'pyq_msq', 'pyq_nat']);
+  const ALLOWED_PER_SEC = new Set(['MCQ', 'MSQ', 'NAT']);
+
+  function sanitizePerCh(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    Object.keys(raw).forEach(k => {
+      if (!ALLOWED_PER_CH.has(k)) return;
+      const st = raw[k];
+      if (!st || typeof st !== 'object') return;
+      out[k] = {
+        total: Math.max(0, Math.floor(Number(st.total) || 0)),
+        correct: Math.max(0, Math.floor(Number(st.correct) || 0)),
+        wrong: Math.max(0, Math.floor(Number(st.wrong) || 0)),
+        skipped: Math.max(0, Math.floor(Number(st.skipped) || 0))
+      };
+    });
+    return Object.keys(out).length ? out : null;
+  }
+
+  function sanitizePerSec(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    Object.keys(raw).forEach(k => {
+      if (!ALLOWED_PER_SEC.has(k)) return;
+      const st = raw[k];
+      if (!st || typeof st !== 'object') return;
+      out[k] = {
+        tot: Math.max(0, Math.floor(Number(st.tot) || 0)),
+        cor: Math.max(0, Math.floor(Number(st.cor) || 0)),
+        wrg: Math.max(0, Math.floor(Number(st.wrg) || 0)),
+        marks: Number.isFinite(Number(st.marks)) ? Math.round(Number(st.marks) * 100) / 100 : 0
+      };
+    });
+    return Object.keys(out).length ? out : null;
   }
 
   function sanitizeHistoryList(raw, isPyq) {
@@ -226,10 +272,12 @@
     const out = [];
     const seen = new Set();
     for (const item of arr) {
-      if (!item || typeof item !== 'object' || !item.id || seen.has(item.id)) continue;
-      seen.add(item.id);
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof safeId === 'function' ? safeId(item.id) : String(item.id || '').replace(/[^a-zA-Z0-9_:-]/g, '').slice(0, 48);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
       const clean = {
-        id: String(item.id).slice(0, 48),
+        id: id.slice(0, 48),
         label: String(item.label || '').slice(0, 80),
         date: String(item.date || '').slice(0, 32),
         total: Number(item.total) || 0,
@@ -247,11 +295,13 @@
       if (isPyq) {
         clean.year = Number(item.year) || 0;
         clean.host = String(item.host || '').slice(0, 40);
-        if (item.perSec && typeof item.perSec === 'object') clean.perSec = item.perSec;
+        const ps = sanitizePerSec(item.perSec);
+        if (ps) clean.perSec = ps;
         if (item.mtaCnt) clean.mtaCnt = Number(item.mtaCnt) || 0;
       } else {
         clean.useNegative = !!item.useNegative;
-        if (item.perCh && typeof item.perCh === 'object') clean.perCh = item.perCh;
+        const pc = sanitizePerCh(item.perCh);
+        if (pc) clean.perCh = pc;
       }
       out.push(clean);
       if (out.length >= 20) break;
@@ -537,7 +587,8 @@
           `<strong>Not signed in (Local Phone Mode)</strong><br/>` +
           `Currently saved on this phone: <strong>${sum.solved} solved</strong> · ${sum.saved} saved · ${sum.revised} revised.`;
       } else {
-        const who = (currentUser.displayName || currentUser.email || 'Google Account').replace(/[<>&"]/g, '');
+        const rawWho = currentUser.displayName || currentUser.email || 'Google Account';
+        const who = typeof escHtml === 'function' ? escHtml(rawWho) : rawWho.replace(/[&<>"']/g, '');
         const when = lastSyncTime ? lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'just now';
         const statusText = lastSyncStatus === 'syncing'
           ? 'Saving to cloud…'

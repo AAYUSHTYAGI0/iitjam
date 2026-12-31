@@ -1,10 +1,11 @@
-/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v5) */
-const CACHE_NAME = 'bioprep-jam-v5';
+/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v6) */
+const CACHE_NAME = 'bioprep-jam-v6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/chapters.js',
+  './js/utils.js',
   './js/data-bank.js',
   './js/data-notes.js',
   './js/pyq-index.js',

@@ -143,7 +143,7 @@
     const coveragePct = totQ ? Math.round((totAtt / totQ) * 100) : 0;
     const accPct = totAtt ? Math.round((totCor / totAtt) * 100) : 0;
     const readiness = totAtt ? Math.round(coveragePct * 0.5 + accPct * 0.5) : 0;
-    const examDays = Math.max(1, Math.ceil((new Date('2027-02-14T14:30:00+05:30').getTime() - Date.now()) / 86400000));
+    const examDays = Math.max(1, Math.ceil((new Date(window.JAM_EXAM_DATE_ISO).getTime() - Date.now()) / 86400000));
     const pacePerDay = Math.max(1, Math.ceil((totQ - totAtt) / examDays));
 
     const goal = extras.dailyGoal || 25;
@@ -186,7 +186,7 @@
     const weakHtml = weakList.length
       ? weakList.map(w => {
           const pct = Math.round((w.cor / w.att) * 100);
-          const safeSub = w.sub.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const safeSub = escHtml(w.sub);
           return `
             <div class="weak-row">
               <div style="min-width:0;flex:1">

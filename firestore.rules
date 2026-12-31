@@ -103,6 +103,14 @@ service cloud.firestore {
       return v is string && v.size() <= mx;
     }
 
+    function okJsonObj(v, mx) {
+      return v is string && v.size() <= mx && v.matches('^\\{.*\\}$');
+    }
+
+    function okJsonArr(v, mx) {
+      return v is string && v.size() <= mx && v.matches('^\\[.*\\]$');
+    }
+
     function validDoc(d, userId) {
       return d.uid == userId
         && d.keys().hasAll(['uid', 'schemaVersion', 'answers', 'bookmarks', 'revised', 'updatedAt'])
@@ -113,9 +121,9 @@ service cloud.firestore {
           'extrasUpdatedAt', 'dailyLog', 'mistakeFixed', 'mockHistory', 'pyqHistory',
           'migratedFromLocalAt', 'updatedAt'
         ])
-        && d.schemaVersion == 1
+        && d.schemaVersion is int && d.schemaVersion == 1
         && d.updatedAt == request.time
-        && d.get('displayName', '') is string && d.get('displayName', '').size() <= 100
+        && okStr(d.get('displayName', ''), 100)
         && d.get('notesPriority', 'all') in ['all', 'high', 'med']
         && validCh(d.get('mcqChapter', 'cell_biology'))
         && validCh(d.get('notesChapter', 'cell_biology'))
@@ -124,10 +132,10 @@ service cloud.firestore {
         && okInt(d.get('dailyGoal', 5), 5, 200)
         && okNum(d.get('noteFontScale', 1), 0.9, 1.26)
         && okEpoch(d.get('extrasUpdatedAt', 0))
-        && okStr(d.get('dailyLog', ''), 8000)
-        && okStr(d.get('mistakeFixed', ''), 8000)
-        && okStr(d.get('mockHistory', ''), 16000)
-        && okStr(d.get('pyqHistory', ''), 16000)
+        && okJsonObj(d.get('dailyLog', '{}'), 8000)
+        && okJsonObj(d.get('mistakeFixed', '{}'), 8000)
+        && okJsonArr(d.get('mockHistory', '[]'), 16000)
+        && okJsonArr(d.get('pyqHistory', '[]'), 16000)
         && validAnswers(d.answers)
         && validBookmarks(d.bookmarks)
         && validRevised(d.revised)

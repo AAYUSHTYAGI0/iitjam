@@ -23,13 +23,6 @@
     return diff === 'Hard' ? (2 / 3) : (1 / 3);
   }
 
-  function fmtClock(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-  }
-
   function shuffleArr(arr) {
     const a = [...arr];
     for (let i = a.length - 1; i > 0; i--) {
@@ -217,27 +210,14 @@
     renderMockView();
   };
 
-  function isMockAnswered(val) {
-    if (val === undefined || val === null || val === '') return false;
-    if (Array.isArray(val)) return val.length > 0;
-    return true;
-  }
-
-  function sameSet(a, b) {
-    if (!Array.isArray(a) || !Array.isArray(b)) return false;
-    const sa = [...new Set(a)].sort((x, y) => x - y);
-    const sb = [...new Set(b)].sort((x, y) => x - y);
-    return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
-  }
-
   function gradeMockRef(ref, picked, useNeg) {
     if (ref.inline) {
       const q = ref.inline;
       const marks = q.m || 1;
-      if (q.mta) return { marks, status: 'correct', gained: marks, lost: 0, attempted: isMockAnswered(picked) };
-      if (!isMockAnswered(picked)) return { marks, status: 'skipped', gained: 0, lost: 0, attempted: false };
+      if (q.mta) return { marks, status: 'correct', gained: marks, lost: 0, attempted: isExamAnswered(picked) };
+      if (!isExamAnswered(picked)) return { marks, status: 'skipped', gained: 0, lost: 0, attempted: false };
       if (q.t === 'MSQ') {
-        const ok = sameSet(picked, q.a) || (Array.isArray(q.alt) && q.alt.some(a => sameSet(picked, a)));
+        const ok = isSameSet(picked, q.a) || (Array.isArray(q.alt) && q.alt.some(a => isSameSet(picked, a)));
         return { marks, status: ok ? 'correct' : 'wrong', gained: ok ? marks : 0, lost: 0, attempted: true };
       }
       if (q.t === 'NAT') {
@@ -262,7 +242,7 @@
     const ref = m.questions[pos];
     const picked = m.responses[pos];
     const isMarked = !!m.marked[pos];
-    const ansCnt = Object.keys(m.responses).filter(k => isMockAnswered(m.responses[k])).length;
+    const ansCnt = Object.keys(m.responses).filter(k => isExamAnswered(m.responses[k])).length;
 
     if (ref && ref.inline && ref.inline.t === 'MSQ') {
       const arr = Array.isArray(picked) ? picked : [];
@@ -279,7 +259,7 @@
       });
     }
     const clearBtn = document.getElementById('mock-clear-btn');
-    if (clearBtn) clearBtn.disabled = !isMockAnswered(picked);
+    if (clearBtn) clearBtn.disabled = !isExamAnswered(picked);
     const markBtn = document.getElementById('mock-mark-btn');
     if (markBtn) {
       markBtn.classList.toggle('saved', isMarked);
@@ -337,16 +317,7 @@
   };
 
   window.mockNatKey = function(key) {
-    const inp = document.getElementById('exam-nat-input');
-    if (!inp) return;
-    let v = inp.value || '';
-    if (key === 'CLR') v = '';
-    else if (key === 'BS') v = v.slice(0, -1);
-    else if (key === '-') v = v.startsWith('-') ? v.slice(1) : '-' + v;
-    else if (key === '.') { if (!v.includes('.')) v = (v === '' || v === '-' ? v + '0' : v) + '.'; }
-    else v += key;
-    inp.value = v;
-    window.onMockNatInput(v);
+    applyNatKey(document.getElementById('exam-nat-input'), key, window.onMockNatInput);
   };
 
   window.clearMockResponse = function() {
@@ -403,7 +374,7 @@
     if (!box) return;
     const m = getActiveMock();
     if (m && show) {
-      const ansCnt = Object.keys(m.responses).length;
+      const ansCnt = Object.keys(m.responses).filter(k => isExamAnswered(m.responses[k])).length;
       const unCnt = m.questions.length - ansCnt;
       const markCnt = Object.keys(m.marked).length;
       document.getElementById('mock-submit-summary').textContent =
@@ -507,7 +478,7 @@
     return m.questions.map((_, pos) => {
       const cls = [
         'm-dot tabular-nums',
-        isMockAnswered(m.responses[pos]) ? 'ans' : '',
+        isExamAnswered(m.responses[pos]) ? 'ans' : '',
         m.marked[pos] ? 'rev' : '',
         pos === m.currentPos ? 'cur' : ''
       ].filter(Boolean).join(' ');
@@ -517,11 +488,12 @@
 
   function renderMockLobby(host) {
     const active = getActiveMock();
+    const activeAnsCnt = active ? Object.keys(active.responses || {}).filter(k => isExamAnswered(active.responses[k])).length : 0;
     const resumeHtml = active ? `
       <div class="cloud-banner" style="margin:14px 0">
         <div>
-          <div class="cloud-banner-title">Resume: ${active.label}</div>
-          <div class="cloud-banner-sub tabular-nums">${Object.keys(active.responses).length}/${active.questions.length} answered · Timer running</div>
+          <div class="cloud-banner-title">Resume: ${escHtml(active.label)}</div>
+          <div class="cloud-banner-sub tabular-nums">${activeAnsCnt}/${active.questions.length} answered · Timer running</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
           <button class="btn-soft" style="min-height:36px;padding:0 10px;color:var(--error);background:var(--error-soft)" onclick="discardActiveMock()">Discard</button>
@@ -544,17 +516,20 @@
     const histHtml = hist.length ? `
       <div style="margin-top:20px">
         <h3 style="font-family:'Fraunces',serif;font-size:1.08rem;margin:0 0 6px">Past Mock History</h3>
-        ${hist.slice(0, 6).map(h => `
+        ${hist.slice(0, 6).map(h => {
+          const hid = safeId(h.id);
+          return `
           <div class="history-item">
             <div>
-              <strong>${h.label}</strong>
-              <div style="font-size:0.74rem;color:var(--muted-foreground)">${new Date(h.date).toLocaleDateString()} · ${h.correct}✓ ${h.wrong}✗ ${h.skipped} skipped · ${fmtClock(h.timeSec)}</div>
+              <strong>${escHtml(h.label)}</strong>
+              <div style="font-size:0.74rem;color:var(--muted-foreground)">${new Date(h.date).toLocaleDateString()} · ${Number(h.correct) || 0}✓ ${Number(h.wrong) || 0}✗ ${Number(h.skipped) || 0} skipped · ${fmtClock(h.timeSec)}</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px">
-              <span class="tabular-nums" style="font-weight:800;color:var(--primary)">${h.score}/${h.maxMarks}</span>
-              <button class="btn-soft" style="min-height:34px;padding:0 10px" onclick="openMockHistoryResult('${h.id}')">Review</button>
+              <span class="tabular-nums" style="font-weight:800;color:var(--primary)">${Number(h.score) || 0}/${Number(h.maxMarks) || 0}</span>
+              ${hid ? `<button class="btn-soft js-mock-hist" style="min-height:34px;padding:0 10px" data-mock-hid="${hid}">Review</button>` : ''}
             </div>
-          </div>`).join('')}
+          </div>`;
+        }).join('')}
       </div>` : '';
 
     host.innerHTML = `
@@ -581,10 +556,6 @@
       </div>`;
   }
 
-  function escMockHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
-
   function renderMockExam(m) {
     const host = document.getElementById('mock-view-host');
     const pos = m.currentPos;
@@ -593,7 +564,7 @@
     const isMarked = !!m.marked[pos];
     const elapsed = Math.floor((Date.now() - m.startedAt) / 1000);
     const left = Math.max(0, m.durationSec - elapsed);
-    const ansCount = Object.keys(m.responses).filter(k => isMockAnswered(m.responses[k])).length;
+    const ansCount = Object.keys(m.responses).filter(k => isExamAnswered(m.responses[k])).length;
 
     let tagsHtml = '';
     let stemHtml = '';
@@ -605,9 +576,9 @@
       tagsHtml = `
         <span class="tag tag-num">JAM ${ref.year} · Q.${q.n}</span>
         <span class="tag ${q.t === 'MSQ' ? 'tag-msq' : 'tag-nat'}">${q.t}</span>
-        <span class="tag">${escMockHtml(q.s)}</span>
+        <span class="tag">${escHtml(q.s)}</span>
         <span class="tag tabular-nums">+${q.m} / ${negTxt}</span>`;
-      stemHtml = escMockHtml(q.q);
+      stemHtml = escHtml(q.q);
       if (q.t === 'MSQ') {
         const selArr = Array.isArray(picked) ? picked : [];
         bodyHtml = `
@@ -617,14 +588,14 @@
             return `<button class="opt-btn ${on ? 'mock-opt-sel' : ''}" data-oi="${oi}" onclick="toggleMockMsq(${oi})">
               <span class="opt-check">${on ? '✓' : ''}</span>
               <span class="opt-letter" style="border-radius:6px">${LETTERS[oi]}</span>
-              <span class="opt-text">${escMockHtml(txt)}</span>
+              <span class="opt-text">${escHtml(txt)}</span>
             </button>`;
           }).join('')}</div>`;
       } else {
         bodyHtml = `
           <div class="nat-box">
             <label class="sheet-label" for="exam-nat-input">Numerical Answer (no negative marking)</label>
-            <input id="exam-nat-input" class="nat-input tabular-nums" type="text" inputmode="decimal" placeholder="Type or use keypad…" value="${escMockHtml(picked !== undefined ? picked : '')}" oninput="onMockNatInput(this.value)" />
+            <input id="exam-nat-input" class="nat-input tabular-nums" type="text" inputmode="decimal" placeholder="Type or use keypad…" value="${escHtml(picked !== undefined ? picked : '')}" oninput="onMockNatInput(this.value)" />
             <div class="nat-keypad">
               ${['7','8','9','BS','4','5','6','-','1','2','3','.','0','CLR'].map(k =>
                 `<button type="button" class="nat-key ${k === 'CLR' ? 'span2' : ''}" onclick="mockNatKey('${k}')">${k === 'BS' ? '⌫' : k === 'CLR' ? 'Clear' : k}</button>`
@@ -653,7 +624,7 @@
     host.innerHTML = `
       <div class="exam-topbar">
         <div style="min-width:0">
-          <div style="font-size:0.75rem;color:var(--muted-foreground);font-weight:700">${m.label}</div>
+          <div style="font-size:0.75rem;color:var(--muted-foreground);font-weight:700">${escHtml(m.label)}</div>
           <div id="mock-q-meta-sub" class="tabular-nums" style="font-size:0.84rem;font-weight:700">Q${pos + 1} of ${m.questions.length} · ${ansCount} answered</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
@@ -685,7 +656,7 @@
             ${bodyHtml}
             <div class="mock-exam-actions">
               <button class="btn-soft" style="min-height:42px;padding:0 14px" onclick="stepMockPos(-1)" ${pos === 0 ? 'disabled' : ''}>← Prev</button>
-              <button id="mock-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${!isMockAnswered(picked) ? 'disabled' : ''}>Clear</button>
+              <button id="mock-clear-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="clearMockResponse()" ${!isExamAnswered(picked) ? 'disabled' : ''}>Clear</button>
               <button id="mock-palette-btn" class="btn-soft" style="min-height:42px;padding:0 12px" onclick="openMockPalette()">Palette (${ansCount}/${m.questions.length})</button>
               <button class="btn-primary-pill" style="min-height:42px;padding:0 16px;margin-left:auto" onclick="${pos === m.questions.length - 1 ? 'toggleMockSubmitConfirm(true)' : 'stepMockPos(1)'}">${pos === m.questions.length - 1 ? 'Finish →' : 'Next →'}</button>
             </div>
@@ -721,7 +692,7 @@
       return `
         <div class="an-ch-row">
           <div class="an-ch-top">
-            <strong>${labelForKey(chId)}</strong>
+            <strong>${escHtml(labelForKey(chId))}</strong>
             <span class="tabular-nums" style="font-weight:700;color:${stCol}">${st.correct}/${st.total} (${pct}%)</span>
           </div>
           <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${stCol}"></div></div>
@@ -762,14 +733,14 @@
               <div class="q-tags">
                 <span class="tag tag-num">Q${item.pos + 1}</span>
                 <span class="tag ${q.t === 'MSQ' ? 'tag-msq' : 'tag-nat'}">JAM ${item.ref.year} · ${q.t}</span>
-                <span class="tag">${escMockHtml(q.s)}</span>
+                <span class="tag">${escHtml(q.s)}</span>
               </div>
               <span style="font-size:0.75rem;font-weight:800;color:${statusColor}">${status}</span>
             </div>
-            <div class="q-stem" style="font-size:0.93rem">${escMockHtml(q.q)}</div>
+            <div class="q-stem" style="font-size:0.93rem">${escHtml(q.q)}</div>
             <div style="font-size:0.84rem;line-height:1.5;margin-top:8px">
-              ${item.g.status === 'wrong' ? `<div style="color:var(--error)">Your answer: <strong>${escMockHtml(yourTxt)}</strong></div>` : ''}
-              <div style="color:var(--success)">Official Key: <strong>${escMockHtml(keyTxt)}</strong></div>
+              ${item.g.status === 'wrong' ? `<div style="color:var(--error)">Your answer: <strong>${escHtml(yourTxt)}</strong></div>` : ''}
+              <div style="color:var(--success)">Official Key: <strong>${escHtml(keyTxt)}</strong></div>
             </div>
           </div>`;
       }
@@ -803,7 +774,7 @@
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px">
           <div>
             <div class="eyebrow">Mock Scorecard</div>
-            <h2 class="notes-h2" style="margin-top:2px">${rec.label}</h2>
+            <h2 class="notes-h2" style="margin-top:2px">${escHtml(rec.label)}</h2>
           </div>
           <button class="btn-soft" style="min-height:38px;padding:0 14px" onclick="closeMockResult()">← New Mock</button>
         </div>
@@ -854,6 +825,13 @@
     stopMockTimer();
     renderMockLobby(host);
   };
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.js-mock-hist');
+    if (!btn) return;
+    const hid = safeId(btn.dataset.mockHid);
+    if (hid) window.openMockHistoryResult(hid);
+  });
 
   window.stopMockTimerIfHidden = stopMockTimer;
 })();

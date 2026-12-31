@@ -21,11 +21,16 @@
   // Safe shunting-yard tokenizer + RPN evaluator (zero eval / Function)
   function tokenize(s) {
     const out = [];
+    const needMul = () => {
+      const prev = out[out.length - 1];
+      return prev && (prev.t === 'num' || prev.t === 'post' || (prev.t === 'par' && prev.v === ')'));
+    };
     let i = 0;
     const str = s.replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
     while (i < str.length) {
       const ch = str[i];
       if ((ch >= '0' && ch <= '9') || ch === '.') {
+        if (needMul()) out.push({ t: 'op', v: '*' });
         let num = '';
         while (i < str.length && ((str[i] >= '0' && str[i] <= '9') || str[i] === '.')) num += str[i++];
         // Scientific notation like 1.5e-3
@@ -39,15 +44,17 @@
         out.push({ t: 'num', v });
         continue;
       }
-      if (ch === 'π') { out.push({ t: 'num', v: Math.PI }); i++; continue; }
-      if (ch === 'e' && !/[a-z]/i.test(str[i + 1] || '')) { out.push({ t: 'num', v: Math.E }); i++; continue; }
+      if (ch === 'π') { if (needMul()) out.push({ t: 'op', v: '*' }); out.push({ t: 'num', v: Math.PI }); i++; continue; }
+      if (ch === 'e' && !/[a-z]/i.test(str[i + 1] || '')) { if (needMul()) out.push({ t: 'op', v: '*' }); out.push({ t: 'num', v: Math.E }); i++; continue; }
       if (/[a-z]/i.test(ch)) {
+        if (needMul()) out.push({ t: 'op', v: '*' });
         let id = '';
         while (i < str.length && /[a-z0-9_]/i.test(str[i])) id += str[i++];
         out.push({ t: 'fn', v: id.toLowerCase() });
         continue;
       }
-      if (ch === '(' || ch === ')') { out.push({ t: 'par', v: ch }); i++; continue; }
+      if (ch === '(') { if (needMul()) out.push({ t: 'op', v: '*' }); out.push({ t: 'par', v: ch }); i++; continue; }
+      if (ch === ')') { out.push({ t: 'par', v: ch }); i++; continue; }
       if (ch === '!') { out.push({ t: 'post', v: '!' }); i++; continue; }
       if (isOp(ch)) {
         const prev = out[out.length - 1];
