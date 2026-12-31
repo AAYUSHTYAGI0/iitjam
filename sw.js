@@ -1,5 +1,5 @@
-/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v7) */
-const CACHE_NAME = 'bioprep-jam-v7';
+/* BioPrep JAM 2027 BT — Offline-Capable PWA Service Worker (v8) */
+const CACHE_NAME = 'bioprep-jam-v8';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -34,7 +34,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) => cache.addAll(PRECACHE_ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
       .catch(() => {})
   );
   // Wait for explicit SKIP_WAITING from the one-tap Update Now banner
