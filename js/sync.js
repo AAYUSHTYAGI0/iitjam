@@ -564,9 +564,9 @@
     if (dot && lbl) {
       dot.className = 'sync-dot';
       if (!currentUser) {
-        lbl.textContent = 'Sync';
+        lbl.textContent = 'Sign in';
       } else if (lastSyncStatus === 'syncing') {
-        dot.classList.add('busy'); lbl.textContent = 'Saving';
+        dot.classList.add('busy'); lbl.textContent = 'Syncing';
       } else if (lastSyncStatus === 'offline') {
         dot.classList.add('off'); lbl.textContent = 'Offline';
       } else if (lastSyncStatus === 'error') {
